@@ -63,7 +63,9 @@ async def test_default_resource_policy_validates_creation_before_identity_write(
         if not enable_default_resources:
             assert not (temp_dir / "empty" / "vectordb").exists()
         manager = app.state.api_key_manager
-        assert await manager.get_account("default") is None
+        # It exists before any model is set up, so that files can be added.
+        has_default = await manager.get_account("default") is not None
+        assert has_default == enable_default_resources
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app), base_url="http://test"
         ) as client:

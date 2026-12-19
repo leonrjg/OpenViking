@@ -200,11 +200,15 @@ class FileStore(AccountStore):
             return
         async with self._mutation_lock:
             accounts_data = await self._read_json(ACCOUNTS_PATH)
-            if accounts_data is None:
+            missing = accounts_data is None
+            if missing:
                 accounts_data = {"accounts": {}}
-                if self._bootstrap_default_account:
-                    now = datetime.now(timezone.utc).isoformat()
-                    accounts_data["accounts"]["default"] = {"created_at": now}
+            # Earlier versions could leave an empty list, which nobody can sign in to.
+            if self._bootstrap_default_account and accounts_data == {"accounts": {}}:
+                now = datetime.now(timezone.utc).isoformat()
+                accounts_data["accounts"]["default"] = {"created_at": now}
+                missing = True
+            if missing:
                 await self._write_json(ACCOUNTS_PATH, accounts_data)
 
             accounts, account_key_indexes, user_group_ids = await self._build_state(
