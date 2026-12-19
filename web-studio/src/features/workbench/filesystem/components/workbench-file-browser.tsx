@@ -1,3 +1,4 @@
+import { canSetUpClaude } from '../../../../../src/features/connection/lib/claude-setup'
 import { OpenVikingProvider, OV_PATHS } from '@openviking/react/client'
 import { FileBrowser } from '@openviking/react/modules/file-browser'
 import type {
@@ -25,10 +26,12 @@ export function WorkbenchFileBrowser({
   const { t } = useTranslation('filesystem')
   const { connection, serverMode } = useAppConnection()
   const showAgentConnect =
-    resolveConfiguredServiceProvider(
+    !canSetUpClaude() &&
+    (resolveConfiguredServiceProvider(
       connection.baseUrl,
       connection.serviceSelection,
-    ) === 'volcengine' || serverMode === 'api_key'
+    ) === 'volcengine' ||
+      serverMode === 'api_key')
   const [initialUri] = useState(props.defaultExpandedUri)
   const request = useCallback<typeof fetch>(
     async (input, init) => {

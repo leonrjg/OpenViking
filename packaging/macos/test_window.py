@@ -163,19 +163,25 @@ class WindowTest(unittest.TestCase):
         self.assertTrue(until(lambda: self.starts() and self.call("/ready"), 90), "did not start")
 
     def quit(self) -> None:
-        (self.folder / "command.js").write_text("QUIT")
+        # The driver consumes and unlinks commands as soon as they appear.
+        new = self.folder / "command.new"
+        new.write_text("QUIT")
+        os.replace(new, self.folder / "command.js")
         running = ["pgrep", "-f", f"{self.folder}/OpenViking.app/Contents"]
         stopped = until(lambda: subprocess.run(running, capture_output=True).returncode, 25)
         if not stopped:
+            remaining = subprocess.run(["pgrep", "-fl", running[-1]], capture_output=True, text=True)
             subprocess.run(["pkill", "-9", "-f", running[-1]])
-        self.assertTrue(stopped, "the app did not quit")
+            self.fail(f"the app did not quit: {remaining.stdout}")
 
     def run_js(self, step: str, script: str):
         answer, picture = self.folder / "answer.json", self.folder / "page.png"
         answer.unlink(missing_ok=True)
         new = self.folder / "command.new"
         new.write_text(
-            HELPERS + "try {" + script + "\n} catch (e) { return { failed: String(e.message) } }"
+            script
+            if script == "REOPEN"
+            else HELPERS + "try {" + script + "\n} catch (e) { return { failed: String(e.message) } }"
         )
         os.replace(new, self.folder / "command.js")
         self.assertTrue(until(answer.exists, 70), f"{step}: no answer from the window")
@@ -188,10 +194,26 @@ class WindowTest(unittest.TestCase):
             self.fail(f"{step}: {value['failed']}")
         return value
 
+    def wait_for_workspace(self):
+        self.assertTrue(
+            until(lambda: self.run_js("home", "return location.pathname") == "/studio/next/filesystem"),
+            "the app does not open in the filesystem",
+        )
+
     def set_up_wilkes(self, studio: str) -> None:
-        home = until(lambda: "/home" in self.run_js("home", "return location.pathname") or None)
-        self.assertTrue(home, "the app does not open in the workbench")
-        self.run_js("open", f"location.assign('{studio}admin/configuration/server'); return 1")
+        self.wait_for_workspace()
+        if studio == "/studio/":
+            self.run_js("legacy", "location.assign('/studio/home'); return 1")
+            self.assertTrue(
+                until(lambda: self.run_js("legacy-home", "return location.pathname") == "/studio/home")
+            )
+        self.run_js(
+            "open",
+            """
+            const setup = await until(() => document.querySelector('aside[aria-label="Getting started"]'))
+            press(setup.querySelector('a[href$="/admin/configuration/server"]'))
+            return 1""",
+        )
         until(lambda: self.run_js("arrive", "return document.readyState") == "complete")
         shown = self.run_js(
             "models",
@@ -228,7 +250,16 @@ class WindowTest(unittest.TestCase):
             """
             press(dialog().querySelector("button[type=submit]"))
             await until(() => !dialog())
-            await until(() => document.body.innerText.includes("Dimensions: 256"))""",
+            await until(() => document.body.innerText.includes("Dimensions: 256"))
+            await until(() => document.body.innerText.includes("Save only"))
+            await until(() => /Healthy|Connected:/.test(document.body.innerText))
+            const row = document.querySelector('[data-model-row]')
+            // Legacy puts Delete in its overflow menu.
+            if (location.pathname.startsWith("/studio/next/")) {
+              const remove = [...row.querySelectorAll("button")].find(b => b.innerText === "Delete")
+              if (!remove || remove.getBoundingClientRect().right > row.getBoundingClientRect().right)
+                throw new Error("Delete is clipped")
+            }""",
         )
         self.run_js(
             "saved",
@@ -266,11 +297,56 @@ class WindowTest(unittest.TestCase):
             step,
             """
             press(await until(() => buttons().find((b) => b.innerText.trim() === "Connect Claude")))
-            await until(() => dialog()?.innerText.includes("Another Mac"))""",
+            await until(() => dialog()?.innerText.includes("Another Mac"))
+            await until(() => dialog().querySelector('a[href$="/admin/configuration/server"]'))
+            const preview = dialog().querySelector("details")
+            if (!preview || preview.open) throw new Error("Expected a collapsed command preview")
+            return 1""",
+        )
+
+    def test_desktop(self):
+        self.wait_for_workspace()
+        self.run_js(
+            "workspace",
+            """
+            const setup = await until(() => document.querySelector('aside[aria-label="Getting started"]'))
+            await until(() => document.body.innerText.includes("Import data"))
+            if (/Connect Agent|enable bot mode|Try New UI/.test(document.body.innerText))
+              throw new Error("Unavailable actions in workspace")
+            return 1""",
+        )
+        self.run_js(
+            "browse",
+            """
+            const setup = document.querySelector('aside[aria-label="Getting started"]')
+            press([...setup.querySelectorAll("a")].find(a => a.innerText.includes("Browse memories")))
+            await until(() => setup.querySelector('a [aria-label="Completed"]'))
+            return 1""",
+        )
+        self.run_js(
+            "dismiss",
+            """
+            const setup = document.querySelector('aside[aria-label="Getting started"]')
+            press(setup.querySelector('button[aria-label="Dismiss getting started"]'))
+            await until(() => !document.body.contains(setup))
+            return 1""",
+        )
+        self.assertTrue(self.run_js("reopen", "REOPEN"))
+        self.assertTrue(self.call("/ready"))
+        self.assertEqual(len(self.starts()), 1)
+        self.run_js("reload", "window.beforeReload = true; location.reload(); return 1")
+        self.assertTrue(until(lambda: self.run_js("loaded", "return !window.beforeReload && document.readyState === 'complete'")))
+        self.run_js(
+            "remember-dismissal",
+            """
+            await until(() => buttons().some(b => b.innerText.trim() === "Connect Claude"))
+            if (document.querySelector('aside[aria-label="Getting started"]'))
+              throw new Error("Checklist returned")
+            return 1""",
         )
 
     def test_connect_claude(self):
-        until(lambda: "/home" in self.run_js("home", "return location.pathname") or None)
+        self.wait_for_workspace()
         self.open_claude("offered", "/studio/")
         install = "plugin install openviking-memory@openviking"
         (self.home / "fails").write_text(install)

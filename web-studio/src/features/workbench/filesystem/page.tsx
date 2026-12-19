@@ -1,3 +1,4 @@
+import { useBotHealth } from '#/features/workbench/sessions/lib/use-sessions'
 import type {
   FilePreviewAction,
   FilePreviewActions,
@@ -217,24 +218,23 @@ export function FilesystemRoute() {
     ),
   )
   const [resizing, setResizing] = useState(false)
-  const [rightCollapsed, setRightCollapsed] = useState(
-    () =>
-      provider === 'opensource' &&
-      typeof window !== 'undefined' &&
-      window.localStorage.getItem(FILESYSTEM_RIGHT_COLLAPSED_STORAGE_KEY) ===
-        '1',
+  const bot = useBotHealth()
+  const showAgentTab = canUseLocalTools && bot.isSuccess
+  const [panelPreference, setRightCollapsed] = useState(() =>
+    window.localStorage.getItem(FILESYSTEM_RIGHT_COLLAPSED_STORAGE_KEY) === '1'
+      ? true
+      : undefined,
   )
-  const toggleRightCollapsed = useCallback(
-    () =>
-      setRightCollapsed((collapsed) => {
-        window.localStorage.setItem(
-          FILESYSTEM_RIGHT_COLLAPSED_STORAGE_KEY,
-          collapsed ? '0' : '1',
-        )
-        return !collapsed
-      }),
-    [],
-  )
+  const rightCollapsed =
+    canUseLocalTools &&
+    (panelPreference ?? (!showAgentTab && search.panel !== 'terminal'))
+  const toggleRightCollapsed = useCallback(() => {
+    window.localStorage.setItem(
+      FILESYSTEM_RIGHT_COLLAPSED_STORAGE_KEY,
+      rightCollapsed ? '0' : '1',
+    )
+    setRightCollapsed(!rightCollapsed)
+  }, [rightCollapsed])
   const activeResizeTeardownRef = useRef<(() => void) | null>(null)
   const rightWidthRef = useRef(rightWidth)
   rightWidthRef.current = rightWidth
@@ -920,7 +920,7 @@ export function FilesystemRoute() {
                 syncSearch({ session: sessionId.trim() || undefined })
               }
               sessionId={search.session}
-              showAgentTab={canUseLocalTools}
+              showAgentTab={showAgentTab}
             />
           </aside>
         ) : null}
@@ -939,7 +939,7 @@ export function FilesystemRoute() {
           }
           open={actionPanelOpen}
           sessionId={search.session}
-          showAgentTab={canUseLocalTools}
+          showAgentTab={showAgentTab}
         />
       ) : null}
 

@@ -18,6 +18,7 @@ declare global {
     /** The desktop app's window; a browser cannot set up programs. */
     webkit?: {
       messageHandlers?: {
+        appearance?: { postMessage: (dark: boolean) => void }
         claude?: {
           postMessage: (
             request: ClaudeSetupRequest,

@@ -1,3 +1,4 @@
+import { useBotHealth } from '#legacy/features/workbench/sessions/lib/use-sessions'
 import { showErrorToast } from '#legacy/shared/lib/error-toast'
 import { getRouteApi, useNavigate } from '@tanstack/react-router'
 import {
@@ -176,24 +177,23 @@ function FilesystemWorkbench() {
   const [resizingPane, setResizingPane] = useState<'context' | 'action' | null>(
     null,
   )
-  const [rightCollapsed, setRightCollapsed] = useState(
-    () =>
-      provider === 'opensource' &&
-      typeof window !== 'undefined' &&
-      window.localStorage.getItem(FILESYSTEM_RIGHT_COLLAPSED_STORAGE_KEY) ===
-        '1',
+  const bot = useBotHealth()
+  const showAgentTab = canUseLocalTools && bot.isSuccess
+  const [panelPreference, setRightCollapsed] = useState(() =>
+    window.localStorage.getItem(FILESYSTEM_RIGHT_COLLAPSED_STORAGE_KEY) === '1'
+      ? true
+      : undefined,
   )
-  const toggleRightCollapsed = useCallback(
-    () =>
-      setRightCollapsed((collapsed) => {
-        window.localStorage.setItem(
-          FILESYSTEM_RIGHT_COLLAPSED_STORAGE_KEY,
-          collapsed ? '0' : '1',
-        )
-        return !collapsed
-      }),
-    [],
-  )
+  const rightCollapsed =
+    canUseLocalTools &&
+    (panelPreference ?? (!showAgentTab && search.panel !== 'terminal'))
+  const toggleRightCollapsed = useCallback(() => {
+    window.localStorage.setItem(
+      FILESYSTEM_RIGHT_COLLAPSED_STORAGE_KEY,
+      rightCollapsed ? '0' : '1',
+    )
+    setRightCollapsed(!rightCollapsed)
+  }, [rightCollapsed])
   const isDraggingPaneRef = useRef(false)
   const activeResizeTeardownRef = useRef<(() => void) | null>(null)
   const leftWidthRef = useRef(leftWidth)
@@ -813,7 +813,7 @@ function FilesystemWorkbench() {
               }
               openingUri={openingUri}
               sessionId={search.session}
-              showAgentTab={canUseLocalTools}
+              showAgentTab={showAgentTab}
             />
           </aside>
         ) : null}
@@ -831,7 +831,7 @@ function FilesystemWorkbench() {
           open={actionPanelOpen}
           openingUri={openingUri}
           sessionId={search.session}
-          showAgentTab={canUseLocalTools}
+          showAgentTab={showAgentTab}
         />
       ) : null}
 

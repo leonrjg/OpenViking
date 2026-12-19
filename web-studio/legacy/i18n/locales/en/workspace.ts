@@ -1,9 +1,20 @@
 const workspace = {
   appShell: {
     claude: {
+      modelSettings: 'Models',
+      start: 'Getting started',
+      done: 'Completed',
+      dismiss: 'Dismiss getting started',
+      models: 'Set up embedding and chat models',
+      chat: 'Add a chat model to save memories',
+      embedding: 'Add an embedding model to search memories',
+      checkModels: 'Check model settings',
+      restart: 'Restart to apply model settings',
+      browse: 'Browse memories',
+      preview: 'Preview command with API key',
       title: 'Connect Claude',
       description:
-        'Before each message, Claude Code will look up memories from all your projects. New ones are saved under the project you are working in. Saving needs a chat model in the server configuration.',
+        'Before each message, Claude Code will look up memories from all your projects. New ones are saved under the project you are working in.',
       thisMac: 'This Mac',
       connect: 'Connect',
       connecting: 'Connecting…',
@@ -999,7 +1010,7 @@ const workspace = {
       validateFailed: 'Configuration validation failed.',
       validating: 'Validating...',
       fileScope:
-        'Both editors share one configuration draft. Form edits cover VLM and Embedding; the file editor covers the full configuration as standard JSON. Web Studio does not support environment variable configuration. If your configuration uses environment variables, maintain ov.conf directly on the server. Saving updates ov.conf and requires a server restart. It does not restart the service or update runtime overrides.',
+        'Both editors share one configuration draft. Form edits cover VLM and Embedding; the file editor covers the full configuration as standard JSON. Web Studio does not support environment variable configuration. If your configuration uses environment variables, maintain ov.conf directly on the server. Saving updates ov.conf and requires a server restart. Runtime overrides stay in place.',
       invalidJsonObject: 'Enter a valid JSON object',
       copyModelId: 'Copy model ID',
       copied: 'Model ID copied',
@@ -1011,6 +1022,7 @@ const workspace = {
       pendingRestart: 'Restart pending',
       inSync: 'Matches running settings',
       discardAll: 'Discard changes',
+      saveOnly: 'Save only',
       saveAll: 'Save configuration',
       reloadFile: 'Reload file (discard unsaved edits first)',
       restartRequired:

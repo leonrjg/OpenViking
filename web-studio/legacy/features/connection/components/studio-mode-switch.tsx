@@ -1,3 +1,4 @@
+import { canSetUpClaude } from '../../../../src/features/connection/lib/claude-setup'
 import { showErrorToast } from '#legacy/shared/lib/error-toast'
 import { ManagementKeyDialog } from './management-key-dialog'
 import { useAppConnection } from '#legacy/features/connection/hooks/use-app-connection'
@@ -50,9 +51,15 @@ export function StudioModeSwitch({
         identities.findIndex((other) => other.userId === identity.userId) ===
         index,
     )
-  const label = t(
-    managementMode ? 'modes.enterWorkbench' : 'modes.returnManagement',
-  )
+  const localModels =
+    !managementMode &&
+    canManage &&
+    canSetUpClaude() &&
+    Boolean(connection.adminApiKey) &&
+    connection.baseUrl.replace(/\/+$/, '') === window.location.origin
+  const label = localModels
+    ? t('claude.modelSettings')
+    : t(managementMode ? 'modes.enterWorkbench' : 'modes.returnManagement')
   const content = (
     <>
       {managementMode ? (
@@ -107,7 +114,9 @@ export function StudioModeSwitch({
             }
             to={
               !managementMode
-                ? '/admin'
+                ? localModels
+                  ? '/admin/configuration/server'
+                  : '/admin'
                 : hasDataIdentity
                   ? '/home'
                   : '/connections/user-key'

@@ -1,9 +1,20 @@
 const workspace = {
   appShell: {
     claude: {
+      modelSettings: '模型设置',
+      start: '开始使用',
+      done: '已完成',
+      dismiss: '关闭入门指南',
+      models: '设置向量和对话模型',
+      chat: '添加对话模型以保存记忆',
+      embedding: '添加向量模型以搜索记忆',
+      checkModels: '检查模型设置',
+      restart: '重启以应用模型设置',
+      browse: '浏览记忆',
+      preview: '预览含 API 密钥的命令',
       title: '连接 Claude',
       description:
-        'Claude Code 会在每条消息前查找你所有项目的记忆，并将新的记忆保存在当前项目下。保存记忆需要在服务器配置中设置对话模型。',
+        'Claude Code 会在每条消息前查找你所有项目的记忆，并将新的记忆保存在当前项目下。',
       thisMac: '这台 Mac',
       connect: '连接',
       connecting: '正在连接…',
@@ -958,7 +969,7 @@ const workspace = {
       validateFailed: '配置校验失败。',
       validating: '校验中...',
       fileScope:
-        '两种编辑模式共享同一份配置草稿。表单编辑提供 VLM 和 Embedding 常用字段，文件编辑支持完整的普通 JSON 配置。Web Studio 不提供环境变量配置支持；依赖环境变量时，请直接在服务器上维护 ov.conf。保存后需重启服务才能生效，不会自动重启或更新运行时覆盖配置。',
+        '两种编辑模式共享同一份配置草稿。表单编辑提供 VLM 和 Embedding 常用字段，文件编辑支持完整的普通 JSON 配置。Web Studio 不提供环境变量配置支持；依赖环境变量时，请直接在服务器上维护 ov.conf。保存后需重启服务才能生效，运行时覆盖配置不变。',
       invalidJsonObject: '请输入有效的 JSON 对象',
       copyModelId: '复制模型 ID',
       copied: '模型 ID 已复制',
@@ -970,6 +981,7 @@ const workspace = {
       pendingRestart: '待重启',
       inSync: '与运行配置一致',
       discardAll: '撤销修改',
+      saveOnly: '仅保存',
       saveAll: '保存配置',
       reloadFile: '重新加载文件（请先撤销未保存修改）',
       restartRequired: '文件配置与运行中的配置不同，需重启服务后生效。',

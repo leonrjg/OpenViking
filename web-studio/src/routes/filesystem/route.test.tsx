@@ -484,7 +484,7 @@ describe('filesystem workbench', () => {
   })
 
   it('keeps the current resource when FileBrowser blocks a navigation during editing', async () => {
-    mocks.agent.mockImplementation(({ children }) => children(undefined))
+    mocks.search.panel = 'terminal'
     mocks.fetchFsStat.mockResolvedValue({ isDir: false, name: 'other.md' })
     mocks.reveal.mockResolvedValue(false)
     renderFilesystem()

@@ -1,5 +1,7 @@
+import { canSetUpClaude } from '#/features/connection/lib/claude-setup'
+import { useDesktopWindow } from '#/features/connection/lib/desktop'
 import type { Ref } from 'react'
-import { ClaudeSetup } from '#/features/connection/components/claude-setup-dialog'
+import { ClaudeSetup } from '#/app/layouts/claude-setup-dialog'
 import { StudioApiKeyMenu } from '#/features/connection/components/studio-api-key-menu'
 import { StudioModeSwitch } from '#/features/connection/components/studio-mode-switch'
 import { StudioScopeSwitcher } from '#/features/connection/components/studio-scope-switcher'
@@ -34,6 +36,7 @@ export function StudioHeader({
   isGatewayHost: boolean
   settingsPath: '/settings' | '/admin/settings'
 }) {
+  useDesktopWindow(settingsPath)
   const { t } = useTranslation('appShell')
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
@@ -158,7 +161,9 @@ export function StudioHeader({
             canManage={canManage}
           />
         ) : null}
-        <StudioUiVersionSwitch managementMode={managementMode} />
+        {!canSetUpClaude() && (
+          <StudioUiVersionSwitch managementMode={managementMode} />
+        )}
         <StudioSettingsMenu
           key={`${connection.baseUrl}:${connection.accountId}`}
           managementMode={managementMode}

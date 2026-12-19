@@ -1,3 +1,4 @@
+import { useModelTestResult } from '../../../../../src/features/admin/server-configuration/components/model-test-results'
 import { useAppConnection } from '#legacy/features/connection/hooks/use-app-connection'
 import type {
   ModelConfig,
@@ -30,14 +31,16 @@ export function ModelConnectionTest({
 }) {
   const { t } = useTranslation('settings')
   const { connection, serverMode } = useAppConnection()
-  const [result, setResult] = React.useState<{
-    code: string
-    ms?: number
-  } | null>(null)
+  const { result, setResult } = useModelTestResult(
+    kind,
+    mode,
+    config,
+    fallback,
+    thinking,
+  )
   const [testing, setTesting] = React.useState(false)
   const active = React.useRef<AbortController | null>(null)
   React.useEffect(() => {
-    setResult(null)
     setTesting(false)
     return () => {
       active.current?.abort()

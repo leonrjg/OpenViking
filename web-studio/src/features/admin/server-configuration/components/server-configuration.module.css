@@ -75,14 +75,14 @@
   overflow-x: auto;
 }
 .modelTable {
-  min-width: 1050px;
+  min-width: 904px;
   overflow: hidden;
   border-radius: 12px;
   box-shadow: inset 0 0 0 1px #edeef2;
 }
 .modelTableGrid {
   display: grid;
-  grid-template-columns: 56px minmax(220px, 1fr) 140px 154px 100px 94px 248px;
+  grid-template-columns: 48px minmax(146px, 1fr) 12% 13% 92px 104px 282px;
   align-items: center;
 }
 .modelTableHeader {
@@ -194,6 +194,7 @@
 }
 .modelRowActions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   padding: 0 16px;
@@ -311,7 +312,8 @@
   outline: none;
 }
 .modelEditorBody input[aria-invalid='true']:focus-visible,
-.modelEditorBody [data-slot='select-trigger'][aria-invalid='true']:focus-visible {
+.modelEditorBody
+  [data-slot='select-trigger'][aria-invalid='true']:focus-visible {
   border-color: var(--destructive);
 }
 .modelEditorBody [data-model-field='provider'] {

@@ -1,3 +1,7 @@
+import {
+  ModelTestResults,
+  useModelTestResult,
+} from '../../../../../src/features/admin/server-configuration/components/model-test-results'
 import { ModelConnectionTest } from '#legacy/features/admin/server-configuration/components/model-connection-test'
 import type {
   EditableModelKind,
@@ -113,6 +117,8 @@ function Action({
   )
 }
 type RowProps = {
+  kind: EditableModelKind
+  mode?: string
   value: ModelConfig
   fallback: ModelConfig
   index: number
@@ -127,6 +133,8 @@ type RowProps = {
   dropTarget?: 'before' | 'after'
 }
 function ModelRow({
+  kind,
+  mode,
   value,
   fallback,
   index,
@@ -141,6 +149,13 @@ function ModelRow({
   dropTarget,
 }: RowProps) {
   const { t } = useTranslation('settings')
+  const { result } = useModelTestResult(
+    kind,
+    mode,
+    value,
+    fallback,
+    kind === 'vlm' ? fallback.thinking === true : undefined,
+  )
   const ordered = count > 1
   const modelId = String(
     value.model || value.model_name || fallback.model || t('models.notSet'),
@@ -177,6 +192,11 @@ function ModelRow({
           >
             {t(index === 0 ? 'models.preferred' : 'models.backup')}
           </Badge>
+          {result?.code === 'success' && (
+            <span className="text-xs text-emerald-600">
+              {t('models.connectionTest.success', { ms: result.ms })}
+            </span>
+          )}
         </div>
         <span className="mt-1 block text-xs text-muted-foreground md:hidden">
           {String(value.provider || '')}
@@ -259,6 +279,8 @@ function ModelRow({
   )
 }
 function ModelList({
+  kind,
+  mode,
   group,
   values,
   fallback,
@@ -267,6 +289,8 @@ function ModelList({
   onOpen,
   onDelete,
 }: {
+  kind: EditableModelKind
+  mode?: string
   group: string
   values: ModelConfig[]
   fallback: ModelConfig
@@ -371,6 +395,8 @@ function ModelList({
               <GripVerticalIcon className="size-4" />
             </button>
           }
+          kind={kind}
+          mode={mode}
           value={value}
           fallback={fallback}
           index={index}
@@ -405,6 +431,15 @@ const policies: FieldSpec[] = [
 ]
 
 export function ServerConfigurationEditor() {
+  const { identityScopeKey } = useAppConnection()
+  return (
+    <ModelTestResults key={identityScopeKey}>
+      <ConfigurationForm />
+    </ModelTestResults>
+  )
+}
+
+function ConfigurationForm() {
   const { t } = useTranslation('settings')
   const { resolvedTheme } = useTheme()
   const {
@@ -992,6 +1027,8 @@ export function ServerConfigurationEditor() {
                         </div>
                       )}
                       <ModelList
+                        kind={kind}
+                        mode={group.mode}
                         group={`${kind}-${group.mode || ''}`}
                         values={credentials(group.config)}
                         fallback={group.config}
@@ -1037,6 +1074,7 @@ export function ServerConfigurationEditor() {
               <Button
                 type="button"
                 size="sm"
+                variant={query.data?.restart?.supported ? 'outline' : 'default'}
                 disabled={
                   pending || invalidJson || query.data?.writable === false
                 }
@@ -1050,7 +1088,9 @@ export function ServerConfigurationEditor() {
                     ? 'models.saving'
                     : preview.isPending
                       ? 'models.validating'
-                      : 'models.saveAll',
+                      : query.data?.restart?.supported
+                        ? 'models.saveOnly'
+                        : 'models.saveAll',
                 )}
               </Button>
               {query.data?.restart?.supported && (

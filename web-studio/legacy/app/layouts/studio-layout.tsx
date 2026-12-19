@@ -1,4 +1,9 @@
-import type { NavItem, NavSubItem } from '#legacy/app/navigation/workbench-navigation'
+import { useBotHealth } from '#legacy/features/workbench/sessions/lib/use-sessions'
+import { GettingStarted } from '#legacy/app/layouts/claude-setup-dialog'
+import type {
+  NavItem,
+  NavSubItem,
+} from '#legacy/app/navigation/workbench-navigation'
 import { StudioHeader } from '#legacy/app/layouts/studio-header'
 import { StudioManagementNavigation } from '#legacy/app/navigation/studio-management-navigation'
 import { shouldShowGatewayNavigation } from '#legacy/app/navigation/visibility'
@@ -111,7 +116,9 @@ export function StudioLayout({ children }: { children: React.ReactNode }) {
     pathname.startsWith('/oauth/verify/') ||
     pathname === '/admin/oauth/verify'
   const capabilities = useStudioCapabilities()
+  const bot = useBotHealth()
   const visibleNavItems = NAV_ITEMS.filter((item) => {
+    if (item.id === 'vikingbot' && !bot.isSuccess) return false
     const feature = featureForPath(item.to)
     return (
       !feature ||
@@ -328,6 +335,7 @@ export function StudioLayout({ children }: { children: React.ReactNode }) {
         </Sidebar>
 
         <SidebarInset className="min-h-0 flex-1 overflow-hidden rounded-none border-0 bg-background shadow-none ring-0 md:m-0 md:ml-0">
+          {!managementMode && <GettingStarted />}
           <ScrollArea className="min-h-0 flex-1">
             <div className="flex w-full flex-col gap-6 px-4 py-6 md:px-6">
               {children}

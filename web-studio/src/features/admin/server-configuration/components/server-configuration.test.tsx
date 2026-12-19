@@ -262,7 +262,7 @@ it.each([false, true])(
       queryKey: ['server-configuration', 'default'],
     })
     if (!applied) await apply()
-    fireEvent.click(screen.getByRole('button', { name: 'models.saveAll' }))
+    fireEvent.click(screen.getByRole('button', { name: 'models.saveOnly' }))
     await waitFor(() => expect(state.save).toHaveBeenCalledTimes(1))
     expect(state.save.mock.calls[0][1]).toBe('revision')
     expect(JSON.parse(state.save.mock.calls[0][0]).vlm.timeout).toBe(60)
@@ -281,7 +281,7 @@ it('allows keyless OpenAI-compatible embedding endpoints but requires an address
   expect(base.hasAttribute('required')).toBe(true)
   fireEvent.change(base, { target: { value: 'http://localhost:8000/v1' } })
   await apply()
-  fireEvent.click(screen.getByRole('button', { name: 'models.saveAll' }))
+  fireEvent.click(screen.getByRole('button', { name: 'models.saveOnly' }))
   await waitFor(() => expect(state.save).toHaveBeenCalledTimes(1))
   expect(
     JSON.parse(state.save.mock.calls[0][0]).embedding.dense.credentials[0],
@@ -304,7 +304,7 @@ it('shows file scope, restart and override warnings and blocks saves to read-onl
   await menuAction(vlm, 0, 'models.moveDown')
   expect(
     screen
-      .getByRole('button', { name: 'models.saveAll' })
+      .getByRole('button', { name: 'models.saveOnly' })
       .hasAttribute('disabled'),
   ).toBe(true)
   expect(state.save).not.toHaveBeenCalled()
@@ -345,7 +345,7 @@ it('stages additions and confirmed deletions, cancels edits and undoes the draft
   })
   fireEvent.click(screen.getByText('models.dismiss'))
   expect(vlm.queryByText('discarded')).toBeNull()
-  expect(screen.queryByRole('button', { name: 'models.saveAll' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'models.saveOnly' })).toBeNull()
   await menuAction(vlm, 0, 'models.moveDown')
   fireEvent.click(screen.getByRole('button', { name: 'models.discardAll' }))
   expect(vlm.queryByText('models.unsaved')).toBeNull()
@@ -373,7 +373,7 @@ it('copies a model ID from its menu without touching configuration', async () =>
   await menuAction(section('vlmType'), 0, 'models.copyModelId')
   expect(state.copy).toHaveBeenCalledWith('model-a')
   expect(state.save).not.toHaveBeenCalled()
-  expect(screen.queryByRole('button', { name: 'models.saveAll' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'models.saveOnly' })).toBeNull()
 })
 it('adds an embedding credential without changing its model contract', async () => {
   mount()
@@ -446,7 +446,7 @@ it.each(['vlmType', 'embeddingType'])(
     expect(
       section(kind).getByText('https://gateway.example.com/v1'),
     ).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'models.saveAll' }))
+    fireEvent.click(screen.getByRole('button', { name: 'models.saveOnly' }))
     await waitFor(() => expect(state.save).toHaveBeenCalledTimes(1))
     const changes = JSON.parse(state.save.mock.calls[0][0])
     const credentials =
@@ -478,7 +478,7 @@ it('saves visible categories together without altering hidden model settings', a
     target: { value: '5' },
   })
   await apply()
-  fireEvent.click(screen.getByRole('button', { name: 'models.saveAll' }))
+  fireEvent.click(screen.getByRole('button', { name: 'models.saveOnly' }))
   await waitFor(() =>
     expect(JSON.parse(state.save.mock.calls[0][0])).toEqual({
       ...file,
@@ -576,7 +576,7 @@ it('allows embedding policy edits without exposing identity fields', async () =>
     target: { value: '5' },
   })
   await apply()
-  fireEvent.click(screen.getByRole('button', { name: 'models.saveAll' }))
+  fireEvent.click(screen.getByRole('button', { name: 'models.saveOnly' }))
   await waitFor(() =>
     expect(JSON.parse(state.save.mock.calls[0][0])).toEqual({
       ...file,
@@ -592,7 +592,7 @@ it('retains the draft after backend validation failure', async () => {
   state.save.mockRejectedValue(new Error('Validation failed'))
   await screen.findByText('model-a')
   await menuAction(section('vlmType'), 0, 'models.moveDown')
-  fireEvent.click(screen.getByRole('button', { name: 'models.saveAll' }))
+  fireEvent.click(screen.getByRole('button', { name: 'models.saveOnly' }))
   await screen.findByRole('alert')
   expect(section('vlmType').getByText('models.unsaved')).toBeTruthy()
   expect(screen.getByRole('alert').textContent).toContain('Validation failed')
@@ -609,7 +609,7 @@ it('blocks editing through View while a save is pending and closes the stale vie
   )
   await screen.findByText('model-a')
   await menuAction(section('vlmType'), 0, 'models.moveDown')
-  fireEvent.click(screen.getByRole('button', { name: 'models.saveAll' }))
+  fireEvent.click(screen.getByRole('button', { name: 'models.saveOnly' }))
   await waitFor(() => expect(state.save).toHaveBeenCalledTimes(1))
   fireEvent.click(
     section('vlmType').getAllByRole('button', { name: 'models.view' })[0],
@@ -624,7 +624,7 @@ it('blocks editing through View while a save is pending and closes the stale vie
   expect(state.save).toHaveBeenCalledTimes(1)
   finishSave({})
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-  expect(screen.queryByRole('button', { name: 'models.saveAll' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'models.saveOnly' })).toBeNull()
 })
 it('retains server diagnostics alongside the localized load failure', async () => {
   mount()
@@ -732,7 +732,7 @@ it('shares form edits and whole-file edits across modes, preserving all other se
       .getByRole('tab', { name: 'models.formMode' })
       .getAttribute('aria-selected'),
   ).toBe('true')
-  fireEvent.click(screen.getByRole('button', { name: 'models.saveAll' }))
+  fireEvent.click(screen.getByRole('button', { name: 'models.saveOnly' }))
   await waitFor(() => expect(state.save).toHaveBeenCalledWith(text, 'revision'))
   expect(state.save).toHaveBeenCalledTimes(1)
   expect(await screen.findByText('models.restartRequired')).toBeTruthy()
@@ -758,13 +758,13 @@ it('blocks invalid JSON from saving or switching, then discards the same draft',
   ).toBe('true')
   expect(
     screen
-      .getByRole('button', { name: 'models.saveAll' })
+      .getByRole('button', { name: 'models.saveOnly' })
       .hasAttribute('disabled'),
   ).toBe(true)
   expect(state.save).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'models.discardAll' }))
   expect(input.value).toBe(content)
-  expect(screen.queryByRole('button', { name: 'models.saveAll' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'models.saveOnly' })).toBeNull()
 })
 it('keeps full-file text and its original revision after validation and save failures', async () => {
   const client = mount()
@@ -802,7 +802,7 @@ it('keeps full-file text and its original revision after validation and save fai
     })
   })
   state.save.mockRejectedValue(new Error('ov.conf changed'))
-  fireEvent.click(screen.getByRole('button', { name: 'models.saveAll' }))
+  fireEvent.click(screen.getByRole('button', { name: 'models.saveOnly' }))
   await waitFor(() => expect(state.save).toHaveBeenCalledWith(text, 'revision'))
   expect(
     screen.getByLabelText<HTMLTextAreaElement>('models.fileContent').value,
@@ -870,7 +870,7 @@ it.each(['vlmType', 'embeddingType'])(
       finishPreview(await project(text, changes))
     })
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    fireEvent.click(screen.getByRole('button', { name: 'models.saveAll' }))
+    fireEvent.click(screen.getByRole('button', { name: 'models.saveOnly' }))
     await waitFor(() => expect(state.save).toHaveBeenCalledTimes(1))
     const saved = JSON.parse(state.save.mock.calls[0][0])
     if (kind === 'vlmType')
@@ -899,7 +899,7 @@ it('allows unquoted environment values in file drafts without resolving them in 
       .getByRole('tab', { name: 'models.formMode' })
       .hasAttribute('disabled'),
   ).toBe(false)
-  fireEvent.click(screen.getByRole('button', { name: 'models.saveAll' }))
+  fireEvent.click(screen.getByRole('button', { name: 'models.saveOnly' }))
   await waitFor(() => expect(state.save).toHaveBeenCalledWith(text, 'revision'))
 })
 
@@ -919,7 +919,7 @@ it.each([false, true])(
     expect(thinking.getAttribute('aria-checked')).toBe(String(initial))
     fireEvent.click(thinking)
     await apply()
-    fireEvent.click(screen.getByRole('button', { name: 'models.saveAll' }))
+    fireEvent.click(screen.getByRole('button', { name: 'models.saveOnly' }))
     await waitFor(() => expect(state.save).toHaveBeenCalledTimes(1))
     const saved = JSON.parse(state.save.mock.calls[0][0])
     expect(saved.vlm.thinking).toBe(!initial)
@@ -1067,7 +1067,7 @@ it('keeps the entire environment-bound form read-only and offers verbatim file e
   fireEvent.change(await screen.findByLabelText('models.fileContent'), {
     target: { value: text },
   })
-  fireEvent.click(screen.getByRole('button', { name: 'models.saveAll' }))
+  fireEvent.click(screen.getByRole('button', { name: 'models.saveOnly' }))
   await waitFor(() => expect(state.save).toHaveBeenCalledWith(text, 'revision'))
 })
 
@@ -1153,7 +1153,7 @@ it('drags VLM models into priority order and preserves complete credentials on s
   ).toBe('before')
   fireEvent.drop(handles[0], { dataTransfer: transfer })
   await waitFor(() => expect(state.preview).toHaveBeenCalledTimes(1))
-  fireEvent.click(screen.getByRole('button', { name: 'models.saveAll' }))
+  fireEvent.click(screen.getByRole('button', { name: 'models.saveOnly' }))
   await waitFor(() => expect(state.save).toHaveBeenCalledTimes(1))
   const saved = JSON.parse(state.save.mock.calls[0][0])
   expect(saved.vlm.credentials).toEqual([...language.credentials].reverse())
@@ -1211,7 +1211,7 @@ it.each(['addModel', 'edit'])(
       })
     }
     await apply()
-    fireEvent.click(screen.getByRole('button', { name: 'models.saveAll' }))
+    fireEvent.click(screen.getByRole('button', { name: 'models.saveOnly' }))
     await waitFor(() => expect(state.save).toHaveBeenCalledTimes(1))
     const saved = JSON.parse(state.save.mock.calls[0][0])
     expect(saved.vlm.thinking).toBe(true)
@@ -1235,7 +1235,7 @@ it('discards thinking changes when the model dialog is cancelled', async () => {
   )
   fireEvent.click(screen.getByRole('button', { name: 'models.dismiss' }))
   expect(state.preview).not.toHaveBeenCalled()
-  expect(screen.queryByRole('button', { name: 'models.saveAll' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'models.saveOnly' })).toBeNull()
 })
 
 it('reorders only the selected embedding group and blocks drag while validation is pending', async () => {

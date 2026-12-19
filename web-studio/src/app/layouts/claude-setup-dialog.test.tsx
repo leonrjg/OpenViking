@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { ClaudeSetup } from '#/features/connection/components/claude-setup-dialog'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { ClaudeSetup } from '#/app/layouts/claude-setup-dialog'
 import {
   cleanup,
   fireEvent,
@@ -35,7 +36,11 @@ afterEach(() => {
 })
 
 async function open() {
-  render(<ClaudeSetup className="" />)
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ClaudeSetup className="" />
+    </QueryClientProvider>,
+  )
   fireEvent.click(screen.getByRole('button', { name: 'claude.title' }))
   await waitFor(() => expect(app.postMessage).toHaveBeenCalled())
 }
@@ -47,7 +52,11 @@ async function connect() {
 
 it('is not offered in a browser, which cannot install anything', () => {
   delete window.webkit
-  render(<ClaudeSetup className="" />)
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ClaudeSetup className="" />
+    </QueryClientProvider>,
+  )
   expect(screen.queryByRole('button')).toBeNull()
 })
 
@@ -59,7 +68,9 @@ it('connects this Mac with the server and key in use', async () => {
   expect(await screen.findByText('claude.connected')).toBeTruthy()
   expect(app.postMessage.mock.calls).toEqual([
     [{ action: 'status', ...request }],
+    [{ action: 'status', ...request }],
     [{ action: 'connect', ...request }],
+    [{ action: 'status', ...request }],
   ])
 })
 
@@ -84,6 +95,10 @@ it('copies the command for another Mac only when it can reach the server', async
   await open()
   fireEvent.click(await screen.findByRole('button', { name: 'claude.copy' }))
   expect(app.copy).toHaveBeenCalledWith('the command')
+  const preview = screen.getByText('the command').closest('details')
+  expect(preview?.open).toBe(false)
+  fireEvent.click(screen.getByText('claude.preview'))
+  expect(preview?.open).toBe(true)
   cleanup()
   app.postMessage.mockResolvedValue({ connected: true })
   await open()

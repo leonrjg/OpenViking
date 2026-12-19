@@ -1,3 +1,4 @@
+import { canSetUpClaude } from '../../../../src/features/connection/lib/claude-setup'
 import { ScopeCreateAccount } from '#legacy/features/connection/components/scope-create-account'
 import { useAppConnection } from '#legacy/features/connection/hooks/use-app-connection'
 import { useStudioService } from '#legacy/features/connection/hooks/use-studio-service'
@@ -12,7 +13,11 @@ import { fetchAdminAccounts, fetchAdminUsers } from '#legacy/shared/api/admin'
 import { cn } from '#legacy/shared/lib/utils'
 import { Button } from '#legacy/shared/ui/button'
 import { Input } from '#legacy/shared/ui/input'
-import { Popover, PopoverContent, PopoverTrigger } from '#legacy/shared/ui/popover'
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '#legacy/shared/ui/popover'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type { LucideIcon } from 'lucide-react'
@@ -303,6 +308,19 @@ export function StudioScopeSwitcher({
       </Button>
     </div>
   )
+
+  if (
+    canSetUpClaude() &&
+    !managementMode &&
+    !trusted &&
+    connection.baseUrl.replace(/\/+$/, '') === window.location.origin &&
+    connection.accountId === 'default' &&
+    connection.userId === 'default' &&
+    profiles.length === 1 &&
+    savedAccounts.length === 1 &&
+    savedUsers.length <= 1
+  )
+    return null
 
   return (
     <>

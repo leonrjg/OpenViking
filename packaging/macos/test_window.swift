@@ -15,6 +15,15 @@ func startDriver() {
         }).first, let source = try? String(contentsOf: command, encoding: .utf8) else { return }
         try? FileManager.default.removeItem(at: command)
         if source == "QUIT" { return NSApp.terminate(nil) }
+        if source == "REOPEN", let window = web.window {
+            window.performClose(nil)
+            let closed = !window.isVisible
+            _ = NSApp.delegate?.applicationShouldHandleReopen?(NSApp, hasVisibleWindows: false)
+            let answer = ["value": closed && window.isVisible && web.window === window]
+            try? JSONSerialization.data(withJSONObject: answer)
+                .write(to: folder.appendingPathComponent("answer.json"), options: .atomic)
+            return
+        }
         // Keeps the page running at full speed behind other windows.
         if web.responds(to: Selector(("_setWindowOcclusionDetectionEnabled:"))) {
             web.setValue(false, forKey: "windowOcclusionDetectionEnabled")

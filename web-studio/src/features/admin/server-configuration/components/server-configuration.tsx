@@ -1,3 +1,4 @@
+import { ModelTestResults } from './model-test-results'
 import styles from './server-configuration.module.css'
 import { ModelConnectionTest } from '#/features/admin/server-configuration/components/model-connection-test'
 import type {
@@ -452,6 +453,15 @@ const policies: FieldSpec[] = [
 ]
 
 export function ServerConfigurationEditor() {
+  const { identityScopeKey } = useAppConnection()
+  return (
+    <ModelTestResults key={identityScopeKey}>
+      <ConfigurationForm />
+    </ModelTestResults>
+  )
+}
+
+function ConfigurationForm() {
   const { t } = useTranslation('settings')
   const { resolvedTheme } = useTheme()
   const {
@@ -1149,6 +1159,7 @@ export function ServerConfigurationEditor() {
               <Button
                 type="button"
                 size="sm"
+                variant={query.data?.restart?.supported ? 'outline' : 'default'}
                 disabled={
                   pending || invalidJson || query.data?.writable === false
                 }
@@ -1162,7 +1173,9 @@ export function ServerConfigurationEditor() {
                     ? 'models.saving'
                     : preview.isPending
                       ? 'models.validating'
-                      : 'models.saveAll',
+                      : query.data?.restart?.supported
+                        ? 'models.saveOnly'
+                        : 'models.saveAll',
                 )}
               </Button>
               {query.data?.restart?.supported && (

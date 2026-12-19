@@ -99,7 +99,7 @@ def announce(config_path: Path) -> None:
         f"OPENVIKING_APP_SHARED={'no' if host.strip('[]') == server.host.strip('[]') else 'yes'}",
         flush=True,
     )
-    print(f"OPENVIKING_APP_URL=http://{host}:{server.port}/studio/", flush=True)
+    print(f"OPENVIKING_APP_URL=http://{host}:{server.port}/studio/next/filesystem", flush=True)
 
 
 def main() -> None:

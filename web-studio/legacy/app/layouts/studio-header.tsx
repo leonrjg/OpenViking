@@ -1,4 +1,6 @@
-import { ClaudeSetup } from '#legacy/features/connection/components/claude-setup-dialog'
+import { canSetUpClaude } from '../../../src/features/connection/lib/claude-setup'
+import { useDesktopWindow } from '../../../src/features/connection/lib/desktop'
+import { ClaudeSetup } from '#legacy/app/layouts/claude-setup-dialog'
 import { StudioApiKeyMenu } from '#legacy/features/connection/components/studio-api-key-menu'
 import { StudioModeSwitch } from '#legacy/features/connection/components/studio-mode-switch'
 import { StudioScopeSwitcher } from '#legacy/features/connection/components/studio-scope-switcher'
@@ -25,6 +27,7 @@ export function StudioHeader({
   isGatewayHost: boolean
   settingsPath: '/settings' | '/admin/settings'
 }) {
+  useDesktopWindow(settingsPath)
   const { t } = useTranslation('appShell')
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
@@ -39,7 +42,7 @@ export function StudioHeader({
         connection.serviceSelection,
       ) === 'opensource')
   return (
-    <header className="z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-background px-3 sm:gap-4 sm:px-4 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)]">
+    <header className="z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-background px-3 sm:gap-4 sm:px-4">
       <div className="flex min-w-0 items-center gap-2 sm:gap-4 lg:justify-self-start">
         <SidebarTrigger className="shrink-0 md:hidden" />
         <Link
@@ -69,9 +72,11 @@ export function StudioHeader({
           showAccountScope={showAccountScope}
         />
       </div>
-      <div className="flex shrink-0 items-center justify-center lg:justify-self-center">
-        <StudioUiVersionSwitch />
-      </div>
+      {!canSetUpClaude() && (
+        <div className="flex shrink-0 items-center justify-center lg:justify-self-center">
+          <StudioUiVersionSwitch />
+        </div>
+      )}
       <div className="flex shrink-0 items-center gap-1.5 sm:gap-3 lg:justify-self-end">
         {managementMode ? (
           <span className="hidden rounded-md bg-muted/60 px-2 py-1 text-xs text-muted-foreground xl:inline">

@@ -1,3 +1,4 @@
+import { GettingStarted } from '#/app/layouts/claude-setup-dialog'
 import { StudioHeaderActionsContext } from '#/shared/components/studio-header-actions'
 import { StudioModeSwitch } from '#/features/connection/components/studio-mode-switch'
 import { StudioHeader } from '#/app/layouts/studio-header'
@@ -141,6 +142,7 @@ export function StudioLayout({ children }: { children: React.ReactNode }) {
             className="min-h-0 min-w-0 flex-1 overflow-hidden rounded-none border-0 bg-background shadow-none ring-0 data-[filesystem=true]:bg-transparent md:m-0 md:ml-0"
             data-filesystem={filesystemMode}
           >
+            {!managementMode && <GettingStarted />}
             <ScrollArea className="min-h-0 flex-1">
               <div
                 className={

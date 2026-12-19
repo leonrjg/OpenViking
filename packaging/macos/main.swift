@@ -74,10 +74,13 @@ final class Server {
     func kill() { if process.isRunning { Darwin.kill(process.processIdentifier, SIGKILL) } }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKDownloadDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKDownloadDelegate, WKScriptMessageHandler {
     private var window: NSWindow!
     private var web: WKWebView!
     private let status = NSTextField(wrappingLabelWithString: "")
+    private let details = NSTextView.scrollableTextView()
+    private var errorText: NSTextView { details.documentView as! NSTextView }
+    private let menuItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let spinner = NSProgressIndicator()
     private let buttons = NSStackView()
     private let cover = NSStackView()
@@ -98,14 +101,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
     // MARK: Server
 
     @objc private func startServer() {
-        show("Starting OpenViking…", busy: true)
+        show("Starting the OpenViking server…", busy: true)
         let server = Server()
         self.server = server
         server.onReady = { [weak self] page in self?.waitUntilReady(page, server) }
         server.onExit = { [weak self] in
             guard let self, self.server === server else { return }
             if self.quitting { NSApp.reply(toApplicationShouldTerminate: true); return }
-            self.show("OpenViking stopped.\n\n" + server.tail.joined(separator: "\n"), busy: false)
+            self.show("The OpenViking server stopped unexpectedly.\n\n" + server.tail.joined(separator: "\n"), busy: false)
         }
         do { try server.start() } catch {
             show("OpenViking could not start.\n\n\(error.localizedDescription)", busy: false)
@@ -187,7 +190,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
             WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        openStudio()
+        return true
+    }
+
+    @objc private func openStudio() {
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    @objc private func settings() {
+        openStudio()
+        web.evaluateJavaScript("window.dispatchEvent(new Event('openviking-settings'))")
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        let page = message.frameInfo.securityOrigin
+        guard message.frameInfo.isMainFrame, let origin, page.host == origin.host,
+              page.port == origin.port, let dark = message.body as? Bool else { return }
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    }
 
     func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
         guard let server, server.isRunning else { return .terminateNow }
@@ -203,6 +226,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 820),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
                           backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
         window.title = "OpenViking"
         window.minSize = NSSize(width: 720, height: 480)
         window.center()
@@ -212,6 +236,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         claude.origin = { [weak self] in self?.origin }
         claude.isShared = { [weak self] in self?.server?.isShared ?? false }
         configuration.userContentController.addScriptMessageHandler(claude, contentWorld: .page, name: "claude")
+        configuration.userContentController.add(self, name: "appearance")
         web = WKWebView(frame: .zero, configuration: configuration)
         web.uiDelegate = self
         web.navigationDelegate = self
@@ -219,13 +244,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
 
         spinner.style = .spinning
         spinner.controlSize = .small
+        let icon = NSImageView(image: NSApp.applicationIconImage)
+        icon.imageScaling = .scaleProportionallyUpOrDown
+        icon.widthAnchor.constraint(equalToConstant: 76).isActive = true
+        icon.heightAnchor.constraint(equalToConstant: 76).isActive = true
+        status.font = .systemFont(ofSize: 20, weight: .semibold)
+        errorText.isEditable = false
+        errorText.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        errorText.alignment = .left
+        errorText.textContainerInset = NSSize(width: 10, height: 10)
+        details.borderType = .bezelBorder
+        details.widthAnchor.constraint(equalToConstant: 540).isActive = true
+        details.heightAnchor.constraint(equalToConstant: 160).isActive = true
         status.alignment = .center
         status.isSelectable = true
         buttons.addArrangedSubview(NSButton(title: "Try Again", target: self, action: #selector(startServer)))
         buttons.addArrangedSubview(NSButton(title: "Show Log", target: self, action: #selector(showLog)))
+        buttons.addArrangedSubview(NSButton(title: "Copy Error", target: self, action: #selector(copyError)))
         cover.orientation = .vertical
         cover.spacing = 14
-        [spinner, status, buttons].forEach(cover.addArrangedSubview)
+        [icon, status, spinner, details, buttons].forEach(cover.addArrangedSubview)
 
         let content = window.contentView!
         for view in [web!, cover] {
@@ -245,7 +283,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
     }
 
     private func show(_ message: String, busy: Bool) {
-        status.stringValue = message
+        let parts = message.components(separatedBy: "\n\n")
+        status.stringValue = parts[0]
+        errorText.string = parts.dropFirst().joined(separator: "\n\n")
+        details.isHidden = busy || errorText.string.isEmpty
         busy ? spinner.startAnimation(nil) : spinner.stopAnimation(nil)
         spinner.isHidden = !busy
         buttons.isHidden = busy
@@ -253,6 +294,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         web.isHidden = true
     }
 
+    @objc private func copyError() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(status.stringValue + "\n" + errorText.string, forType: .string)
+    }
+    @objc private func back() { web.goBack() }
+    @objc private func forward() { web.goForward() }
     @objc private func showLog() { NSWorkspace.shared.activateFileViewerSelecting([logFile]) }
     @objc private func showData() { NSWorkspace.shared.open(support) }
     @objc private func reload() { if cover.isHidden { web.reload() } }
@@ -277,6 +324,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         menu("OpenViking", [
             item("About OpenViking", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
             .separator(),
+            item("Settings…", #selector(settings), ","),
+            .separator(),
             item("Hide OpenViking", #selector(NSApplication.hide(_:)), "h"),
             item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
             .separator(),
@@ -292,10 +341,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
             item("Select All", #selector(NSText.selectAll(_:)), "a"),
         ])
         menu("View", [
+            item("Back", #selector(back), "["),
+            item("Forward", #selector(forward), "]"),
             item("Reload", #selector(reload), "r"),
             .separator(),
             item("Actual Size", #selector(zoomReset), "0"),
-            item("Zoom In", #selector(zoomIn), "+"),
+            item("Zoom In", #selector(zoomIn), "="),
             item("Zoom Out", #selector(zoomOut), "-"),
             .separator(),
             item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]),
@@ -309,6 +360,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
             item("Show Server Log", #selector(showLog)),
         ])
         NSApp.mainMenu = bar
+        menuItem.button?.image = NSImage(systemSymbolName: "shippingbox", accessibilityDescription: "OpenViking")
+        menuItem.button?.toolTip = "OpenViking"
+        let menu = NSMenu()
+        let open = item("Open Studio", #selector(openStudio))
+        open.target = self
+        menu.addItem(open)
+        menu.addItem(.separator())
+        menu.addItem(item("Quit OpenViking", #selector(NSApplication.terminate(_:)), "q"))
+        menuItem.menu = menu
     }
 
     // MARK: Navigation

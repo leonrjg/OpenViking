@@ -1,3 +1,4 @@
+import { canSetUpClaude } from '#/features/connection/lib/claude-setup'
 import studioI18n from '#/i18n/core'
 import {
   ScopeSelector,
@@ -321,6 +322,19 @@ export function StudioScopeSwitcher({
       </Button>
     </div>
   )
+
+  if (
+    canSetUpClaude() &&
+    !managementMode &&
+    !trusted &&
+    connection.baseUrl.replace(/\/+$/, '') === window.location.origin &&
+    connection.accountId === 'default' &&
+    connection.userId === 'default' &&
+    profiles.length === 1 &&
+    savedAccounts.length === 1 &&
+    savedUsers.length <= 1
+  )
+    return null
 
   return (
     <>
