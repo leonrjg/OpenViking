@@ -10,7 +10,7 @@
       "description": "Persistent context for Claude Code, powered by OpenViking",
       "source": {
         "source": "git-subdir",
-        "url": "https://github.com/volcengine/OpenViking.git",
+        "url": "https://github.com/leonrjg/OpenViking.git",
         "path": "examples/agent-hook-plugin",
         "ref": "main"
       },

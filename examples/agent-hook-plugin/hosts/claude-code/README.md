@@ -62,11 +62,11 @@ If `ov.conf` is what you already maintain, the plugin reads it too — see [Clie
 **Remote marketplace (recommended)** — no clone needed. The repo root ships a `.claude-plugin/marketplace.json` whose entry fetches this plugin via `git-subdir`:
 
 ```bash
-claude plugin marketplace add https://raw.githubusercontent.com/volcengine/OpenViking/main/.claude-plugin/marketplace.json
+claude plugin marketplace add https://raw.githubusercontent.com/leonrjg/OpenViking/main/.claude-plugin/marketplace.json
 claude plugin install openviking-memory@openviking
 ```
 
-(`claude plugin marketplace add volcengine/OpenViking` works too, but clones the whole repo as the marketplace.)
+(`claude plugin marketplace add leonrjg/OpenViking` works too, but clones the whole repo as the marketplace.)
 
 If you skipped step 2, configure the connection afterwards: write `~/.openviking/ovcli.conf` by hand, run `node <plugin-dir>/hosts/claude-code/setup.mjs` (an interactive wizard bundled with the plugin), or just run the one-line installer.
 

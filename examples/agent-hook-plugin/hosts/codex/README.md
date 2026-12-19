@@ -77,7 +77,7 @@ The repo ships a Codex marketplace catalog at `.agents/plugins/marketplace.json`
 
 ```bash
 # 1. add the OpenViking marketplace
-codex plugin marketplace add volcengine/OpenViking
+codex plugin marketplace add leonrjg/OpenViking
 
 # 2. install the plugin from that marketplace
 #    (older Codex builds spell this `codex plugin install`)

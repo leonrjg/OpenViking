@@ -49,7 +49,7 @@ Prerequisites: Node.js >= 22, Codex >= 0.130.0, and the `plugin_hooks` feature e
 2. **Install the plugin** from the remote marketplace:
 
    ```bash
-   codex plugin marketplace add volcengine/OpenViking
+   codex plugin marketplace add leonrjg/OpenViking
    codex plugin add openviking-memory@openviking
    ```
 

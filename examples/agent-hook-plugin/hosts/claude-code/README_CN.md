@@ -62,11 +62,11 @@ curl http://localhost:1933/health   # 或者你的远程 URL
 **远程 marketplace（推荐）** —— 无需 clone 仓库。仓库根目录自带 `.claude-plugin/marketplace.json`，其条目通过 `git-subdir` 拉取本插件：
 
 ```bash
-claude plugin marketplace add https://raw.githubusercontent.com/volcengine/OpenViking/main/.claude-plugin/marketplace.json
+claude plugin marketplace add https://raw.githubusercontent.com/leonrjg/OpenViking/main/.claude-plugin/marketplace.json
 claude plugin install openviking-memory@openviking
 ```
 
-（`claude plugin marketplace add volcengine/OpenViking` 也可以，但会把整个仓库 clone 下来作为 marketplace。）
+（`claude plugin marketplace add leonrjg/OpenViking` 也可以，但会把整个仓库 clone 下来作为 marketplace。）
 
 如果跳过了第 2 步，装完后再配置连接：手写 `~/.openviking/ovcli.conf`、运行插件自带的交互向导 `node <插件目录>/hosts/claude-code/setup.mjs`，或直接跑一行安装脚本。
 

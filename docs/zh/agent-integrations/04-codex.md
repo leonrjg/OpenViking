@@ -49,7 +49,7 @@ hooks 关闭时 MCP 工具仍可用；自动召回和捕获需要 hooks。
 2. **从远程 marketplace 安装插件**：
 
    ```bash
-   codex plugin marketplace add volcengine/OpenViking
+   codex plugin marketplace add leonrjg/OpenViking
    codex plugin add openviking-memory@openviking
    ```
 

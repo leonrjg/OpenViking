@@ -39,7 +39,7 @@ irm https://openviking.ai/install.ps1 | iex
 2. **Install the plugin** from the remote marketplace:
 
    ```bash
-   claude plugin marketplace add https://raw.githubusercontent.com/volcengine/OpenViking/main/.claude-plugin/marketplace.json
+   claude plugin marketplace add https://raw.githubusercontent.com/leonrjg/OpenViking/main/.claude-plugin/marketplace.json
    claude plugin install openviking-memory@openviking
    ```
 
