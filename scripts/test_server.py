@@ -33,8 +33,9 @@ TIMES = BUILD / "test-times.json"
 NOT_HERE = ("tests/api_test/", "tests/oc2ov_test/")
 EXTRAS = ("test", "gemini", "mysql", "postgres", "reporting", "expiry")
 FILE_TIMEOUT = 600
-# Loaded once. Nothing of OpenViking, which reads the home folder while loading.
-LIBRARIES = """pytest pytest_asyncio numpy pandas openai litellm lark_oapi google.genai fastapi
+# Loaded once. Nothing of OpenViking, which reads the home folder while loading, and nothing
+# that starts threads, like pandas: a process forked from one with threads can freeze.
+LIBRARIES = """pytest pytest_asyncio numpy openai litellm lark_oapi google.genai fastapi
 uvicorn volcenginesdkarkruntime sqlalchemy bs4 pdfplumber PIL tiktoken""".split()
 
 
