@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Checks the server inside the built app. Usage: test_app.py [-k <part of a test name>]
+"""Checks the server inside the built app. Usage: test_app.py [parts of test names...]
 
 Needs only Python 3.11+ and the app from build.sh. Models are stand-ins; nothing leaves
-this computer, and the data of an installed OpenViking is not touched.
+this computer, and the data of an installed OpenViking is not touched. Every test has a
+server of its own, so they run side by side.
 """
 
 import hashlib
@@ -12,7 +13,9 @@ import shutil
 import socket
 import subprocess
 import sys
+import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -305,5 +308,32 @@ class AppTest(unittest.TestCase):
         self.sign_in()
 
 
+def run(test: unittest.TestCase) -> tuple[unittest.TestCase, unittest.TestResult, float]:
+    result, started = unittest.TestResult(), time.monotonic()
+    test.run(result)
+    return test, result, time.monotonic() - started
+
+
+def main() -> None:
+    wanted, started = sys.argv[1:], time.monotonic()
+    names = unittest.TestLoader().getTestCaseNames(AppTest)
+    tests = [AppTest(name) for name in names if not wanted or any(w in name for w in wanted)]
+    if not tests:
+        sys.exit(f"No test is called like {wanted}")
+    problems = []
+    with ThreadPoolExecutor(6) as pool:
+        for done in as_completed([pool.submit(run, test) for test in tests]):
+            test, result, seconds = done.result()
+            bad = result.failures + result.errors
+            problems += bad
+            word = "FAILED" if bad else "skipped" if result.skipped else "ok"
+            print(f"{word:8}{seconds:5.0f} s  {test._testMethodName}", flush=True)
+    for test, why in problems:
+        print(f"\n=== {test}\n{why}")
+    seconds = time.monotonic() - started
+    print(f"\n{len(tests)} tests, {len(problems)} problems ({seconds:.0f} s)")
+    sys.exit(bool(problems))
+
+
 if __name__ == "__main__":
-    unittest.main(verbosity=2)
+    main()
