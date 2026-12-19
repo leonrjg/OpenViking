@@ -271,8 +271,11 @@ def main() -> None:
         os.execve(python, [str(python), __file__, *sys.argv[1:]], env)
     os.environ["HOME"] = os.environ.get("TMPDIR", "/tmp")  # Libraries must not see the user's.
     os.nice(5)  # Whoever uses the computer goes first.
+    # Otherwise LiteLLM asks macOS for its proxies, which starts threads.
+    os.environ["no_proxy"] = "localhost"
     for library in LIBRARIES:
         importlib.import_module(library)
+    del os.environ["no_proxy"]
     del os.environ["OPENVIKING_TEST_PROCESS"]
 
     add_compiled_parts(REPO)
