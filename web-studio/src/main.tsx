@@ -56,9 +56,20 @@ function renderEntryLoadFailure(): void {
 
 const pathname = typeof window !== 'undefined' ? window.location.pathname : '/'
 
-const entryPromise = isNextUiPathname(pathname)
-  ? import('./next-entry')
-  : import('#legacy/main')
+// A desktop app that runs its own server also signs in, before either UI starts.
+async function signInForApp(): Promise<void> {
+  if (!window.openvikingApp) return
+  try {
+    const app = await import('#/features/connection/lib/app-connection')
+    await app.adoptAppConnection()
+  } catch (error) {
+    console.error('Failed to sign in for the desktop app', error)
+  }
+}
+
+const entryPromise = signInForApp().then(() =>
+  isNextUiPathname(pathname) ? import('./next-entry') : import('#legacy/main'),
+)
 
 void entryPromise.catch((error: unknown) => {
   console.error('Failed to bootstrap OpenViking Studio entry', error)
