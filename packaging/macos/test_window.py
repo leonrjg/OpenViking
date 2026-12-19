@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Uses the built app through its window, as a person would. Usage: test_window.py
 
-It sets up Wilkes in both of Studio's interfaces. The app keeps its data in one place, so
+It sets up Wilkes and Claude in both of Studio's interfaces. The app keeps its data in one place, so
 this refuses to run where OpenViking has been used. Pictures of each step are left in
 build/macos/window-test/.
 """
@@ -76,6 +76,17 @@ const choose = async (id, text) => {
 """
 
 
+# Stands in for Claude Code: notes what it was asked, and "installs" the plugin.
+CLAUDE = """#!/bin/bash
+echo "$*" >> "$HOME/asked"
+[ "$*" != "$(cat "$HOME/fails" 2>/dev/null)" ] || { echo "no network"; exit 1; }
+if [ "$1 $2" = "plugin install" ]; then
+  mkdir -p "$HOME/.claude/plugins"
+  echo "{\\"plugins\\": {\\"$3\\": []}}" > "$HOME/.claude/plugins/installed_plugins.json"
+fi
+"""
+
+
 class WindowTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -91,7 +102,7 @@ class WindowTest(unittest.TestCase):
         assert main.count(launched) == 1
         (cls.folder / "main.swift").write_text(main.replace(launched, launched + " startDriver()"))
         target = ["-target", "arm64-apple-macos13.0"]
-        sources = [cls.folder / "main.swift", HERE / "test_window.swift"]
+        sources = [cls.folder / "main.swift", HERE / "claude.swift", HERE / "test_window.swift"]
         program = cls.app / "Contents/MacOS/OpenViking"
         subprocess.run(["swiftc", "-O", *target, "-o", program, *sources], check=True)
         subprocess.run(["codesign", "--force", "--sign", "-", cls.app], check=True)
@@ -99,6 +110,14 @@ class WindowTest(unittest.TestCase):
         PICTURES.mkdir(parents=True)
 
     def setUp(self):
+        # Not the real home folder, where Claude's settings are.
+        self.home = self.folder / "home"
+        shutil.rmtree(self.home, ignore_errors=True)
+        (self.home / "programs").mkdir(parents=True)
+        (self.home / ".zshrc").write_text('PATH="$HOME/programs:$PATH"\n')
+        (self.home / "programs/claude").write_text(CLAUDE)
+        (self.home / "programs/claude").chmod(0o755)
+        (self.home / "programs/node").symlink_to(shutil.which("node"))
         self.wilkes = Wilkes()
         self.addCleanup(self.wilkes.close)
         self.addCleanup(lambda: [shutil.rmtree(path, ignore_errors=True) for path in LEFTOVERS])
@@ -123,7 +142,7 @@ class WindowTest(unittest.TestCase):
             return None
 
     def launch(self) -> None:
-        env = ["--env", f"OPENVIKING_TEST_FOLDER={self.folder}"]
+        env = ["--env", f"OPENVIKING_TEST_FOLDER={self.folder}", "--env", f"HOME={self.home}"]
         subprocess.run(["open", "-g", "-n", *env, self.app], check=True)
         self.assertTrue(until(lambda: self.starts() and self.call("/ready"), 90), "did not start")
 
@@ -223,6 +242,54 @@ class WindowTest(unittest.TestCase):
 
     def test_set_up_wilkes_in_the_new_interface(self):
         self.set_up_wilkes("/studio/next/")
+
+    def open_claude(self, step: str, studio: str) -> None:
+        self.run_js(f"{step}-go", f"location.assign('{studio}home'); return 1")
+        until(lambda: self.run_js(f"{step}-load", "return document.readyState") == "complete")
+        self.run_js(
+            step,
+            """
+            press(await until(() => buttons().find((b) => b.innerText.trim() === "Connect Claude")))
+            await until(() => dialog()?.innerText.includes("Another Mac"))""",
+        )
+
+    def test_connect_claude(self):
+        until(lambda: "/home" in self.run_js("home", "return location.pathname") or None)
+        self.open_claude("offered", "/studio/")
+        install = "plugin install openviking-memory@openviking"
+        (self.home / "fails").write_text(install)
+        connect = """
+            press(await until(() => buttons(dialog()).find((b) => b.innerText.trim() === "Connect")))
+            """
+        self.run_js(
+            "refused", connect + 'await until(() => dialog().innerText.includes("no network"))'
+        )
+        saved = self.home / ".openviking/ovcli.conf"
+        self.assertFalse(saved.exists())
+        (self.home / "fails").unlink()
+        self.run_js(
+            "connected", connect + 'await until(() => dialog().innerText.includes("Connected."))'
+        )
+        self.assertIn(install, (self.home / "asked").read_text().splitlines())
+
+        root = json.loads((DATA / "ov.conf").read_text())["server"]["root_api_key"]
+        key = self.call("/api/v1/admin/accounts/default/users", root)["result"][0]["api_key"]
+        address = self.starts()[-1]
+        self.assertEqual(
+            json.loads(saved.read_text()),
+            {"url": address, "api_key": key, "plugin": {"peerSource": "none"}},
+        )
+        self.assertEqual(saved.stat().st_mode & 0o777, 0o600)
+
+        self.open_claude("remembered", "/studio/next/")
+        self.run_js("still", 'await until(() => dialog().innerText.includes("Connected."))')
+        status = {"action": "status", "url": address, "apiKey": key}
+        reply = self.run_js(
+            "command",
+            f"return await webkit.messageHandlers.claude.postMessage({json.dumps(status)})",
+        )
+        self.assertTrue(reply["connected"])
+        self.assertRegex(reply["command"], r"OV_URL='http://[^']+\.local:\d+' OV_KEY=")
 
 
 if __name__ == "__main__":

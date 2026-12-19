@@ -12,7 +12,7 @@ This repository is a maintained fork of OpenViking, shipped as a macOS app. It i
 
 - `main` is the latest upstream release plus our work. Merge upstream releases into it, not upstream's `main`.
 - `openviking/` is the server, `web-studio/` is Studio. Studio has two interfaces: `web-studio/legacy` is what the app opens, `web-studio/src` is the new one. Change both.
-- `packaging/macos/` is the app: `main.swift` is the window, `server.py` starts the server, `build.sh` builds it all into `build/macos/`.
+- `packaging/macos/` is the app: `main.swift` is the window, `claude.swift` is what "Connect Claude" does, `server.py` starts the server, `build.sh` builds it all into `build/macos/`.
 
 ## Checking a change
 

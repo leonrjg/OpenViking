@@ -95,12 +95,12 @@ export function StudioUiVersionSwitch({
       <span className="inline-flex h-[18px] items-center rounded-full bg-indigo-600 px-1.5 text-[10px] font-semibold tracking-wider text-white uppercase dark:bg-indigo-500">
         {badge}
       </span>
-      <span className="hidden text-muted-foreground xl:inline dark:text-zinc-300/90">
+      <span className="hidden text-muted-foreground 2xl:inline dark:text-zinc-300/90">
         {announcement}
       </span>
       <span
         aria-hidden="true"
-        className="hidden text-indigo-400/70 xl:inline dark:text-indigo-300/50"
+        className="hidden text-indigo-400/70 2xl:inline dark:text-indigo-300/50"
       >
         ·
       </span>

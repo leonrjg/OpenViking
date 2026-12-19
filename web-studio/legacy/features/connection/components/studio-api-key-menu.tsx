@@ -95,7 +95,7 @@ function CredentialPopover({
     <Popover open={open} onOpenChange={changeOpen}>
       <PopoverTrigger
         aria-label={t('apiKey.title')}
-        className="inline-flex h-9 items-center justify-center gap-2 rounded-md px-2 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-muted sm:px-2.5"
+        className="inline-flex h-9 shrink-0 items-center whitespace-nowrap justify-center gap-2 rounded-md px-2 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-muted sm:px-2.5"
       >
         <KeyRoundIcon className="size-4" />
         <span className="hidden sm:inline">{t('apiKey.title')}</span>

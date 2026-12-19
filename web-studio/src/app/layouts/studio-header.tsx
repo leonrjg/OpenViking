@@ -1,4 +1,5 @@
 import type { Ref } from 'react'
+import { ClaudeSetup } from '#/features/connection/components/claude-setup-dialog'
 import { StudioApiKeyMenu } from '#/features/connection/components/studio-api-key-menu'
 import { StudioModeSwitch } from '#/features/connection/components/studio-mode-switch'
 import { StudioScopeSwitcher } from '#/features/connection/components/studio-scope-switcher'
@@ -143,6 +144,9 @@ export function StudioHeader({
             className={managementMode ? 'size-4' : 'size-[18px]'}
           />
         </a>
+        {managementMode ? null : (
+          <ClaudeSetup className="inline-flex shrink-0 whitespace-nowrap h-7 items-center justify-center gap-1 rounded-full px-2 text-xs font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring" />
+        )}
         <StudioApiKeyMenu
           managementMode={managementMode}
           isGatewayHost={isGatewayHost}

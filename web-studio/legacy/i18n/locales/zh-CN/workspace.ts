@@ -1,5 +1,26 @@
 const workspace = {
   appShell: {
+    claude: {
+      title: '连接 Claude',
+      description:
+        'Claude Code 会在每条消息前查找你的记忆，并在你工作时保存新的记忆，适用于所有项目。保存记忆需要在服务器配置中设置对话模型。',
+      thisMac: '这台 Mac',
+      connect: '连接',
+      connecting: '正在连接…',
+      connectAgain: '重新连接',
+      connected: '已连接。新的 Claude 会话会使用它。',
+      failed: '无法连接 Claude。',
+      noClaude: '这台 Mac 未安装 Claude Code。',
+      noNode:
+        '这台 Mac 未安装 Node.js，而 Claude 插件需要它。请从 nodejs.org 安装后重试。',
+      noGit:
+        'Claude 需要 Apple 命令行工具才能安装插件。请在 macOS 提示时安装，然后重试。',
+      otherMac: '另一台 Mac',
+      otherMacHint: '在另一台 Mac 的终端中运行此命令。命令中包含你的 API Key。',
+      copy: '复制命令',
+      onlyThisMac:
+        '其他 Mac 无法访问此服务器，因此只能在这台 Mac 上连接 Claude。',
+    },
     apiKey: {
       title: 'API Key',
       userId: 'User ID',

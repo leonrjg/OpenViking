@@ -67,7 +67,7 @@ rm -f "$site/.sources" "$site/openviking/web_studio/dist/.sources"
 "$python" -I "$here/trim.py" "$res/python"
 cp "$here/server.py" "$res/"; cp "$repo/LICENSE" "$res/"
 
-swiftc -O -target arm64-apple-macos$MACOSX_DEPLOYMENT_TARGET -o "$app/Contents/MacOS/OpenViking" "$here/main.swift"
+swiftc -O -target arm64-apple-macos$MACOSX_DEPLOYMENT_TARGET -o "$app/Contents/MacOS/OpenViking" "$here/main.swift" "$here/claude.swift"
 strip -x "$app/Contents/MacOS/OpenViking"
 icons=$work/OpenViking.iconset; rm -rf "$icons"; mkdir "$icons"
 for size in 16 32 128 256; do

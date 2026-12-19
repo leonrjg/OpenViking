@@ -16,6 +16,7 @@ final class Server {
     private let output = Pipe()
     private var pending = Data()
     private(set) var tail: [String] = []
+    private(set) var isShared = false
     var onReady: ((URL) -> Void)?
     var onExit: (() -> Void)?
     var isRunning: Bool { process.isRunning }
@@ -63,6 +64,7 @@ final class Server {
             pending.removeSubrange(pending.startIndex...end)
             // Shown if the server stops, so leave out routine messages.
             if !line.contains(" INFO ") { tail = (tail + [line]).suffix(8) }
+            if line.hasPrefix("OPENVIKING_APP_SHARED=") { isShared = line.hasSuffix("=yes") }
             let marker = "OPENVIKING_APP_URL="
             if line.hasPrefix(marker), let url = URL(string: String(line.dropFirst(marker.count))) { onReady?(url) }
         }
@@ -82,6 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
     private var server: Server?
     private var origin: URL?
     private var quitting = false
+    private let claude = ClaudeSetup()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Without this, writing to a server that just died would end the app.
@@ -205,7 +208,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         window.center()
         window.setFrameAutosaveName("Main")
 
-        web = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let configuration = WKWebViewConfiguration()
+        claude.origin = { [weak self] in self?.origin }
+        claude.isShared = { [weak self] in self?.server?.isShared ?? false }
+        configuration.userContentController.addScriptMessageHandler(claude, contentWorld: .page, name: "claude")
+        web = WKWebView(frame: .zero, configuration: configuration)
         web.uiDelegate = self
         web.navigationDelegate = self
         web.allowsBackForwardNavigationGestures = true

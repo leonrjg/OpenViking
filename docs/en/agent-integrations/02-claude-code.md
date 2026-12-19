@@ -6,6 +6,8 @@ Source: [examples/agent-hook-plugin](https://github.com/volcengine/OpenViking/tr
 
 ## Install
 
+In the macOS app of this fork, press **Connect Claude** in the workbench. It installs the plugin and writes the connection file; the same dialog has a command for another Mac. The steps below are for everything else.
+
 The installer asks which harnesses to install and for your OpenViking credentials; re-running it is safe.
 
 For a managed connection, select **OpenViking Managed Service**, then:

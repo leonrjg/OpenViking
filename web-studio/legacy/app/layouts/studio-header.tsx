@@ -1,3 +1,4 @@
+import { ClaudeSetup } from '#legacy/features/connection/components/claude-setup-dialog'
 import { StudioApiKeyMenu } from '#legacy/features/connection/components/studio-api-key-menu'
 import { StudioModeSwitch } from '#legacy/features/connection/components/studio-mode-switch'
 import { StudioScopeSwitcher } from '#legacy/features/connection/components/studio-scope-switcher'
@@ -38,7 +39,7 @@ export function StudioHeader({
         connection.serviceSelection,
       ) === 'opensource')
   return (
-    <header className="z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-background px-3 sm:gap-4 sm:px-4 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+    <header className="z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-background px-3 sm:gap-4 sm:px-4 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)]">
       <div className="flex min-w-0 items-center gap-2 sm:gap-4 lg:justify-self-start">
         <SidebarTrigger className="shrink-0 md:hidden" />
         <Link
@@ -84,6 +85,9 @@ export function StudioHeader({
             canManage={canManage}
           />
         ) : null}
+        {managementMode ? null : (
+          <ClaudeSetup className="inline-flex shrink-0 whitespace-nowrap h-9 items-center justify-center gap-2 rounded-md px-2 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring sm:px-2.5" />
+        )}
         <StudioApiKeyMenu
           managementMode={managementMode}
           isGatewayHost={isGatewayHost}

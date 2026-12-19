@@ -70,6 +70,28 @@ const workspace = {
       loading: 'Loading data spaces…',
       retry: 'Retry',
     },
+    claude: {
+      title: 'Connect Claude',
+      description:
+        'Claude Code will look up your memories before each message and save new ones as you work, in every project. Saving needs a chat model in the server configuration.',
+      thisMac: 'This Mac',
+      connect: 'Connect',
+      connecting: 'Connecting…',
+      connectAgain: 'Connect again',
+      connected: 'Connected. Claude uses it in new sessions.',
+      failed: 'Claude could not be connected.',
+      noClaude: 'Claude Code is not installed on this Mac.',
+      noNode:
+        'Node.js is not installed on this Mac. The Claude plugin needs it. Install it from nodejs.org, then try again.',
+      noGit:
+        'Claude needs Apple’s command line tools to install the plugin. Install them when macOS asks, then try again.',
+      otherMac: 'Another Mac',
+      otherMacHint:
+        'Run this command in Terminal on the other Mac. It contains your API key.',
+      copy: 'Copy command',
+      onlyThisMac:
+        'Other Macs cannot reach this server, so Claude can only be connected on this one.',
+    },
     apiKey: {
       title: 'API Key',
       trustedTitle: 'Root Key',

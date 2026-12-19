@@ -94,6 +94,11 @@ def announce(config_path: Path) -> None:
             f"Stop it, or change server.port in {config_path}."
         )
     host = map_bind_host_to_loopback(server.host)
+    # An address like 0.0.0.0 also answers other computers.
+    print(
+        f"OPENVIKING_APP_SHARED={'no' if host.strip('[]') == server.host.strip('[]') else 'yes'}",
+        flush=True,
+    )
     print(f"OPENVIKING_APP_URL=http://{host}:{server.port}/studio/", flush=True)
 
 
