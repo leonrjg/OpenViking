@@ -153,9 +153,7 @@ RAGbenchmark/Output/
 RAGbenchmark/*.log
 
 # AI Coding
-CLAUDE.md
 *.so
-AGENTS.md
 !/frontend/AGENTS.md
 !/frontend/packages/react/src/components/AGENTS.md
 !/frontend/packages/react/src/pages/AGENTS.md
