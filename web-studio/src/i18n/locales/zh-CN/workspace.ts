@@ -950,6 +950,7 @@ const workspace = {
         kimi: 'Kimi',
         glm: '智谱',
         litellm: 'LiteLLM',
+        wilkes: 'Wilkes',
         'openai-codex': 'OpenAI Codex',
       },
 
@@ -1014,6 +1015,18 @@ const workspace = {
       dense: '稠密向量',
       sparse: '稀疏向量',
       hybrid: '混合向量',
+      wilkes: {
+        hint: 'Wilkes 中已安装的模型。向量维度会自动填写。',
+        loading: '正在向 Wilkes 获取模型…',
+        choose: '选择模型',
+        none: 'Wilkes 尚未安装向量模型。请在 Wilkes 的 Settings › Semantic Search › Models 中安装。',
+        network:
+          '该地址的 Wilkes 没有响应。请打开 Wilkes，启用 Settings › Servers › HTTP API，并填写其中显示的地址。如果它在另一台 Mac 上，还需在“系统设置 › 隐私与安全性 › 本地网络”中允许此应用。',
+        authentication_error:
+          'Wilkes 需要令牌。请从 Settings › Servers › HTTP API 复制到 API Key。',
+        failed: 'Wilkes 未返回模型列表。请检查地址以及 Wilkes 是否为最新版本。',
+        retry: '重试',
+      },
       connectionTest: {
         action: '测试连接',
         testing: '测试中…',

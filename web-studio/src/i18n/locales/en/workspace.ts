@@ -992,6 +992,7 @@ const workspace = {
         kimi: 'Kimi',
         glm: 'GLM',
         litellm: 'LiteLLM',
+        wilkes: 'Wilkes',
         'openai-codex': 'OpenAI Codex',
       },
 
@@ -1059,6 +1060,19 @@ const workspace = {
       dense: 'Dense',
       sparse: 'Sparse',
       hybrid: 'Hybrid',
+      wilkes: {
+        hint: 'Models installed in Wilkes. The vector size is filled in for you.',
+        loading: 'Asking Wilkes for its models…',
+        choose: 'Choose a model',
+        none: 'Wilkes has no embedding model installed yet. Install one in Wilkes under Settings › Semantic Search › Models.',
+        network:
+          'Wilkes does not answer at this address. Open Wilkes, turn on Settings › Servers › HTTP API, and enter the address shown there. If it is on another Mac, also allow this app under System Settings › Privacy & Security › Local Network.',
+        authentication_error:
+          'Wilkes requires its token. Copy it from Settings › Servers › HTTP API into API Key.',
+        failed:
+          'Wilkes did not return its models. Check the address and that Wilkes is up to date.',
+        retry: 'Try again',
+      },
       connectionTest: {
         action: 'Test connection',
         testing: 'Testing…',

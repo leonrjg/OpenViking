@@ -7,6 +7,7 @@ from __future__ import annotations
 import importlib
 import os
 from dataclasses import dataclass
+from importlib.util import find_spec
 from pathlib import Path
 from threading import Lock
 from typing import Any, Dict, List, Optional
@@ -22,6 +23,11 @@ logger = get_logger(__name__)
 DEFAULT_LOCAL_MODEL_CACHE_DIR = "~/.cache/openviking/models"
 DEFAULT_LOCAL_DENSE_MODEL = "bge-small-zh-v1.5-f16"
 DEFAULT_BGE_ZH_QUERY_INSTRUCTION = "为这个句子生成表示以用于检索相关文章："
+
+
+def local_models_installed() -> bool:
+    """Whether the engine that runs local models is there. The macOS app leaves it out."""
+    return find_spec("llama_cpp") is not None
 
 
 @dataclass(frozen=True)

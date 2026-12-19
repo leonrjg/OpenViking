@@ -10,6 +10,7 @@ import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
+from openviking.models.embedder.local_embedders import local_models_installed
 from openviking_cli.utils.config.config_loader import expand_config_environment
 from openviking_cli.utils.config.embedding_config import (
     EmbeddingCredential,
@@ -139,7 +140,9 @@ def _model_view(content: str, config: OpenVikingConfig) -> dict:
             ]
         for section, original_section, section_model in sections:
             bindings = section_model.credentials
-            if kind == "embedding" and not bindings:
+            # The model assumed when none is configured is shown only if it can run, so
+            # that the first one added does not become its backup.
+            if kind == "embedding" and not bindings and (original or local_models_installed()):
                 bindings = [section_model]
             section["credentials"] = [
                 _binding_values(
@@ -262,8 +265,59 @@ def _merge_model(old: dict, changes: dict, kind: str) -> dict:
     if kind == "embedding":
         for mode in ("dense", "sparse", "hybrid"):
             if isinstance(changes.get(mode), dict):
+                if not old.get(mode) and changes[mode].get("credentials") == []:
+                    # Still no model: leave the section out, as it was.
+                    result.pop(mode, None)
+                    continue
                 result[mode] = _merge_credentials(old.get(mode) or {}, changes[mode], True)
     return result
+
+
+def _settle_wilkes(before: dict, after: dict) -> None:
+    """Record which Wilkes model a dense section uses, and the size of its vectors.
+
+    The size has to be in the file, because Wilkes may be closed when the server
+    starts, and nobody should have to look it up.
+    """
+
+    def bindings(section: dict) -> list[dict]:
+        explicit = section.get("credentials") or [section]
+        keys = ("provider", "model", "api_base", "api_key")
+        return [{key: binding.get(key) or section.get(key) for key in keys} for binding in explicit]
+
+    def is_wilkes(binding: dict) -> bool:
+        return str(binding["provider"]).lower() == "wilkes"
+
+    old, new = bindings(before)[0], bindings(after)
+    if not any(map(is_wilkes, new)):
+        if is_wilkes(old):
+            # They described the Wilkes model.
+            for key in ("model", "dimension"):
+                after.pop(key, None)
+        return
+    if not all(map(is_wilkes, new)) or len({binding["model"] for binding in new}) > 1:
+        raise ValueError(
+            "Wilkes cannot share the embedding list with another model, because their vectors "
+            "are not comparable. Remove the others first"
+        )
+    if new[0] == old and after.get("dimension"):
+        return
+    if not new[0]["model"]:
+        raise ValueError("Choose one of the models installed in Wilkes")
+
+    from openviking.models.embedder.wilkes_embedders import (
+        WilkesDenseEmbedder,
+        wilkes_error_message,
+    )
+
+    embedder = WilkesDenseEmbedder(new[0]["model"], new[0]["api_base"], new[0]["api_key"])
+    try:
+        vector = embedder.embed("dimension").dense_vector
+    except Exception as exc:
+        raise ValueError(wilkes_error_message(exc, new[0]["api_base"])) from exc
+    finally:
+        embedder.close()
+    after.update(model=new[0]["model"], dimension=len(vector))
 
 
 def _atomic_write(path: Path, data: bytes, mode: int) -> None:
@@ -294,7 +348,10 @@ def _apply_model_changes(raw: dict, settings: dict) -> None:
         raise ValueError("Only model sections can be edited through the form")
     for kind, value in settings.items():
         if isinstance(value, dict):
-            raw[kind] = _merge_model(raw.get(kind) or {}, value, kind)
+            before = raw.get(kind) or {}
+            raw[kind] = _merge_model(before, value, kind)
+            if kind == "embedding" and isinstance(raw[kind].get("dense"), dict):
+                _settle_wilkes(before.get("dense") or {}, raw[kind]["dense"])
         else:
             raise ValueError("Model configuration must be an object")
 

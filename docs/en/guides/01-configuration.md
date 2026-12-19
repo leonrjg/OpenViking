@@ -385,7 +385,7 @@ Embedding model configuration for vector search, supporting dense, sparse, and h
 | `max_retries` | int | Maximum retry attempts for transient embedding provider errors (`embedding.max_retries`, default: `3`; `0` disables retry) |
 | `text_source` | str | Text used for vectorizing text files. `content_only` reads raw content, `summary_first` uses summary when available and falls back to content, `summary_only` is a deprecated alias for `summary_first`; existing configurations still load, log a warning, and normalize to `summary_first`. Default: `content_only` |
 | `max_input_tokens` | int | Maximum estimated raw text tokens sent to the embedding model when content is used. Default: `4096` |
-| `provider` | str | `"openai"`, `"azure"`, `"volcengine"`, `"vikingdb"`, `"jina"`, `"ollama"`, `"gemini"`, `"voyage"`, `"dashscope"`, `"minimax"`, `"cohere"`, `"litellm"`, or `"local"` |
+| `provider` | str | `"openai"`, `"azure"`, `"volcengine"`, `"vikingdb"`, `"jina"`, `"ollama"`, `"gemini"`, `"voyage"`, `"dashscope"`, `"minimax"`, `"cohere"`, `"wilkes"`, `"litellm"`, or `"local"` |
 | `api_key` | str | API key |
 | `model` | str | Model name |
 | `dimension` | int | Vector dimension. For Voyage, this maps to `output_dimension` |
@@ -439,6 +439,7 @@ Hybrid image support depends on the dense channel. The complete mixed input goes
 - `voyage`: Voyage AI Embedding API
 - `minimax`: MiniMax Embedding API
 - `cohere`: Cohere Embedding API
+- `wilkes`: models installed in [Wilkes](https://github.com/leonrjg/Wilkes), on this computer or another one
 - `gemini`: Google Gemini Embedding API (text-only; requires `google-genai>=1.39.0`)
 - `dashscope`: DashScope (Alibaba Tongyi) Embedding API
 - `litellm`: LiteLLM Embedding API
@@ -566,6 +567,23 @@ Available Jina models:
 - `jina-embeddings-v5-text-nano`: 239M params, 768 dim, max seq 8192
 
 Get your API key at https://jina.ai
+
+**wilkes provider example:**
+
+```json
+{
+  "embedding": {
+    "dense": {
+      "provider": "wilkes",
+      "model": "Fastembed/AllMiniLML6V2",
+      "dimension": 384,
+      "api_base": "http://127.0.0.1:2020"
+    }
+  }
+}
+```
+
+[Wilkes](https://github.com/leonrjg/Wilkes) runs open embedding models on your own computer. Turn on **Settings > Servers > HTTP API** there. `model` is `<engine>/<model id>` of a model installed in Wilkes, and `dimension` is the size of its vectors. Studio lists the installed models and fills in the size. `api_key` is needed only when Wilkes requires a bearer token. Wilkes must be newer than 1.0.1.
 
 **voyage provider example:**
 

@@ -14,6 +14,7 @@ Supported providers:
 - Jina AI: Dense only
 - Voyage AI: Dense only
 - Cohere: Dense only
+- Wilkes: Dense only (models installed in the Wilkes desktop app)
 - Google Gemini: Dense only
 - LiteLLM: Dense only (bridges to OpenRouter, Ollama, vLLM, and many others)
 """
@@ -56,6 +57,7 @@ from openviking.models.embedder.volcengine_embedders import (
     VolcengineSparseEmbedder,
 )
 from openviking.models.embedder.voyage_embedders import VoyageDenseEmbedder
+from openviking.models.embedder.wilkes_embedders import WilkesDenseEmbedder
 
 __all__ = [
     # Cohere implementations
@@ -85,6 +87,8 @@ __all__ = [
     "OpenAIDenseEmbedder",
     # Voyage implementations
     "VoyageDenseEmbedder",
+    # Wilkes implementations
+    "WilkesDenseEmbedder",
     # Volcengine implementations
     "VolcengineDenseEmbedder",
     "VolcengineSparseEmbedder",

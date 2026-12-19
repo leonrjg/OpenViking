@@ -894,6 +894,32 @@ async def test_model_configuration(
     return Response(status="ok", result=result)
 
 
+class WilkesModelsRequest(BaseModel):
+    api_base: str | None = None
+    api_key: str | None = None
+
+
+@router.post("/configuration/wilkes-models", include_in_schema=False)
+@require_auth_root
+async def list_installed_wilkes_models(
+    body: WilkesModelsRequest,
+    request: Request,
+    response: HTTPResponse,
+    ctx: RequestContext = Depends(get_request_context),
+):
+    """Private Studio operation: what a Wilkes that is being set up can embed with."""
+    from openviking.models.embedder.wilkes_embedders import list_wilkes_models
+    from openviking.models.model_error import model_error_kind
+
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        models = await asyncio.to_thread(list_wilkes_models, body.api_base, body.api_key)
+    except Exception as error:
+        kind = model_error_kind(error)
+        return Response(status="ok", result={"error": kind.value if kind else "failed"})
+    return Response(status="ok", result={"models": models})
+
+
 @router.get("/configuration")
 @require_auth_root
 async def get_cluster_configuration(

@@ -84,7 +84,7 @@ class EmbeddingModelConfig(BaseModel):
     provider: Optional[str] = Field(
         default="volcengine",
         description=(
-            "Provider type: 'openai', 'volcengine', 'vikingdb', 'jina', 'ollama', 'gemini', 'voyage', 'dashscope', 'minimax', 'cohere', 'litellm', 'local'. "
+            "Provider type: 'openai', 'volcengine', 'vikingdb', 'jina', 'ollama', 'gemini', 'voyage', 'dashscope', 'minimax', 'cohere', 'wilkes', 'litellm', 'local'. "
             "For OpenRouter or other OpenAI-compatible providers, use 'litellm' with "
             "api_base and api_key, or 'openai' with api_base and extra_headers."
         ),
@@ -192,6 +192,7 @@ class EmbeddingModelConfig(BaseModel):
         "dashscope",
         "minimax",
         "cohere",
+        "wilkes",
         "litellm",
         "local",
     )
@@ -267,7 +268,7 @@ class EmbeddingModelConfig(BaseModel):
                     f"{label}: VikingDB provider requires the following fields: "
                     f"{', '.join(missing)}"
                 )
-        # ollama / litellm / local: no auth requirement enforced here
+        # ollama / wilkes / litellm / local: no auth requirement enforced here
 
     @model_validator(mode="after")
     def validate_config(self):
@@ -359,6 +360,17 @@ class EmbeddingModelConfig(BaseModel):
                 raise ValueError(
                     f"{label}: LiteLLM provider requires 'dimension' to be set explicitly. "
                     "Check your embedding model's documentation for the correct dimension."
+                )
+
+        elif provider == "wilkes":
+            from openviking.models.embedder.wilkes_embedders import split_wilkes_model
+
+            split_wilkes_model(model)
+            if not self.dimension:
+                # Not asked for here: Wilkes may be closed when OpenViking starts.
+                raise ValueError(
+                    f"{label}: Wilkes provider requires 'dimension' to be set explicitly. "
+                    "Wilkes lists each model's at /api/embed/capabilities; Studio fills it in."
                 )
 
         elif provider == "local":
@@ -765,6 +777,7 @@ class EmbeddingConfig(BaseModel):
             VolcengineHybridEmbedder,
             VolcengineSparseEmbedder,
             VoyageDenseEmbedder,
+            WilkesDenseEmbedder,
         )
 
         if provider == "litellm" and LiteLLMDenseEmbedder is None:
@@ -992,6 +1005,16 @@ class EmbeddingConfig(BaseModel):
             ),
             ("cohere", "dense"): (
                 CohereDenseEmbedder,
+                lambda cfg: {
+                    "model_name": cfg.model,
+                    "api_key": cfg.api_key,
+                    "api_base": cfg.api_base,
+                    "dimension": cfg.dimension,
+                    "config": dict(runtime_config),
+                },
+            ),
+            ("wilkes", "dense"): (
+                WilkesDenseEmbedder,
                 lambda cfg: {
                     "model_name": cfg.model,
                     "api_key": cfg.api_key,

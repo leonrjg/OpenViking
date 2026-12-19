@@ -1,4 +1,5 @@
 import type { ModelConfig } from '#legacy/features/admin/server-configuration/lib/config-file-api'
+import { WilkesModelSelect } from '#legacy/features/admin/server-configuration/components/wilkes-model-select'
 import { PLAIN_INPUT_PROPS } from '#legacy/shared/lib/form-input'
 import { Button } from '#legacy/shared/ui/button'
 import { Field, FieldLabel } from '#legacy/shared/ui/field'
@@ -22,10 +23,11 @@ const CUSTOM_OPENAI = '__custom_openai'
 
 export type FieldSpec = {
   key: string
-  type?: 'secret' | 'number' | 'json' | 'toggle'
+  type?: 'secret' | 'number' | 'json' | 'toggle' | 'wilkes-model'
   options?: string[]
   required?: boolean
   min?: number
+  placeholder?: string
 }
 export const providers: Record<EditableModelKind, string[]> = {
   vlm: [
@@ -49,6 +51,7 @@ export const providers: Record<EditableModelKind, string[]> = {
     'dashscope',
     'minimax',
     'cohere',
+    'wilkes',
     'litellm',
     'local',
   ],
@@ -60,6 +63,14 @@ export function bindingFields(
   const fields: FieldSpec[] = [
     { key: 'provider', options: providers[kind], required: true },
   ]
+  if (provider === 'wilkes')
+    // The address and token come first, because the list of models needs them.
+    return [
+      ...fields,
+      { key: 'api_base', placeholder: 'http://127.0.0.1:2020' },
+      { key: 'api_key', type: 'secret' },
+      { key: 'model', type: 'wilkes-model', required: true },
+    ]
   fields.push({ key: 'model' })
   if (provider === 'vikingdb')
     fields.push(
@@ -197,7 +208,14 @@ export function ModelFields({
                 onValueChange={(next) => {
                   if (isProvider) {
                     setCustomProvider(next === CUSTOM_OPENAI)
-                    change(next === CUSTOM_OPENAI ? 'openai' : next)
+                    onChange({
+                      ...value,
+                      provider: next === CUSTOM_OPENAI ? 'openai' : next,
+                      // Wilkes names its models in its own way.
+                      ...([provider, next].includes('wilkes') && {
+                        model: null,
+                      }),
+                    })
                   } else change(next)
                 }}
               >
@@ -219,6 +237,15 @@ export function ModelFields({
                 readOnly={readOnly}
                 id={id}
               />
+            ) : field.type === 'wilkes-model' ? (
+              <WilkesModelSelect
+                id={id}
+                apiBase={value.api_base}
+                apiKey={value.api_key}
+                value={typeof value.model === 'string' ? value.model : null}
+                readOnly={readOnly}
+                onChange={change}
+              />
             ) : field.type === 'toggle' ? (
               <Switch
                 id={id}
@@ -230,6 +257,7 @@ export function ModelFields({
               <div className="relative min-w-0">
                 <Input
                   {...PLAIN_INPUT_PROPS}
+                  placeholder={field.placeholder}
                   id={id}
                   required={
                     field.key === 'api_base' &&

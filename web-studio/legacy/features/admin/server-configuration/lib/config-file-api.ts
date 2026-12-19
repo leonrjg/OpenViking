@@ -160,6 +160,19 @@ export function createConfigFileApi(
           timeout: 30_000,
         }),
       ),
+    wilkesModels: (
+      body: { api_base?: unknown; api_key?: unknown },
+      signal: AbortSignal,
+    ) =>
+      getOvResult<{ error?: string; models?: { id: string; name: string }[] }>(
+        client.post({
+          url: `${url}/wilkes-models`,
+          headers: { 'Content-Type': 'application/json' },
+          body,
+          signal,
+          timeout: 30_000,
+        }),
+      ),
     restart: (revision: string) =>
       getOvResult<RestartStatus>(
         client.post({

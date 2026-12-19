@@ -1084,10 +1084,12 @@ export function ServerConfigurationEditor() {
                           <Badge variant="outline">
                             {t(`models.${group.mode}`)}
                           </Badge>
-                          <span>
-                            {t('models.dimension')}:{' '}
-                            {String(group.config.dimension)}
-                          </span>
+                          {group.config.dimension !== undefined && (
+                            <span>
+                              {t('models.dimension')}:{' '}
+                              {String(group.config.dimension)}
+                            </span>
+                          )}
                           {credentials(group.config).some(
                             (binding) =>
                               binding.model &&

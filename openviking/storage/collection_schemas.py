@@ -19,7 +19,14 @@ from typing import Any, Dict, List, Optional
 
 from openviking.core.context import ContextType
 from openviking.models.embedder.base import embed_compat
-from openviking.models.model_error import UNKNOWN_BRIEF, ModelErrorKind, brief_for, model_error_kind
+from openviking.models.embedder.wilkes_embedders import is_wilkes_closed
+from openviking.models.model_error import (
+    UNKNOWN_BRIEF,
+    ModelError,
+    ModelErrorKind,
+    brief_for,
+    model_error_kind,
+)
 from openviking.observability.log_safety import safe_log_fields, safe_uri_for_log
 from openviking.server.error_mapping import map_upstream_model_error
 from openviking.server.identity import RequestContext, Role
@@ -63,6 +70,7 @@ from openviking_cli.utils import get_logger
 from openviking_cli.utils.config.open_viking_config import OpenVikingConfig
 
 logger = get_logger(__name__)
+WILKES_CLOSED_RETRY_SECONDS = 5
 EMBEDDING_META_MARKER = "\n\n[openviking.embedding]\n"
 
 _EMBEDDING_COMPATIBILITY_KEYS = ("provider", "model", "dimension", "model_identity")
@@ -828,11 +836,19 @@ class TextEmbeddingHandler(DequeueHandlerBase):
                             bind_embedding_purpose(purpose),
                             bind_dashboard_token_source_type(embedding_msg.dashboard_source_type),
                         ):
-                            result = await embed_compat(
-                                embedder,
-                                embedding_msg.message,
-                                is_query=False,
-                            )
+                            try:
+                                result = await embed_compat(
+                                    embedder,
+                                    embedding_msg.message,
+                                    is_query=False,
+                                )
+                            except ModelError as error:
+                                if not is_wilkes_closed(error):
+                                    raise
+                                # A desktop app, so this is routine: keep the work for later.
+                                closed = CircuitBreakerOpen("Wilkes is closed")
+                                closed.retry_after = WILKES_CLOSED_RETRY_SECONDS
+                                raise closed from error
                         self._breaker_open_last_log_at.pop(account_id, None)
                         _embed_elapsed = _time.monotonic() - _embed_t0
                         try:

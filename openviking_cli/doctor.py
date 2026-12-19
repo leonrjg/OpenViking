@@ -335,7 +335,8 @@ def check_embedding() -> tuple[bool, str, Optional[str]]:
 
     api_key = dense.get("api_key", "")
     api_base = dense.get("api_base", "")
-    if provider != "ollama" and not api_base and (not api_key or api_key.startswith("{")):
+    needs_key = provider not in ("ollama", "wilkes") and not api_base
+    if needs_key and (not api_key or api_key.startswith("{")):
         return (
             False,
             f"{provider}/{model} (no API key)",

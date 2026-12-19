@@ -42,7 +42,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '#legacy/shared/ui/dropdown-menu'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '#legacy/shared/ui/tabs'
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from '#legacy/shared/ui/tabs'
 import {
   Tooltip,
   TooltipContent,
@@ -969,10 +974,12 @@ export function ServerConfigurationEditor() {
                           <Badge variant="outline">
                             {t(`models.${group.mode}`)}
                           </Badge>
-                          <span>
-                            {t('models.dimension')}:{' '}
-                            {String(group.config.dimension)}
-                          </span>
+                          {group.config.dimension !== undefined && (
+                            <span>
+                              {t('models.dimension')}:{' '}
+                              {String(group.config.dimension)}
+                            </span>
+                          )}
                           {credentials(group.config).some(
                             (binding) =>
                               binding.model &&

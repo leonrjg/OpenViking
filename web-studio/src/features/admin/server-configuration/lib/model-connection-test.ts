@@ -24,6 +24,7 @@ export function supportsModelTest(kind: ModelKind, provider: unknown) {
           'dashscope',
           'minimax',
           'cohere',
+          'wilkes',
           'litellm',
         ]
   ).includes(String(provider || '').toLowerCase())

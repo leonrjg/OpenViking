@@ -5,7 +5,9 @@
 import asyncio
 import contextlib
 import time
+from functools import partial
 
+from openviking.models.embedder.wilkes_embedders import WilkesDenseEmbedder
 from openviking.models.model_error import model_error_kind
 from openviking_cli.utils.config.embedding_config import EmbeddingConfig
 from openviking_cli.utils.config.vlm_config import VLMConfig
@@ -21,13 +23,14 @@ EMBEDDING_PROVIDERS = {
     "dashscope",
     "minimax",
     "cohere",
+    "wilkes",
     "litellm",
 }
 
 
-async def _embed_probe(settings):
+async def _embed_probe(create):
     # Some adapters discover dimensions with synchronous network I/O in __init__.
-    creation = asyncio.create_task(asyncio.to_thread(settings.get_embedder))
+    creation = asyncio.create_task(asyncio.to_thread(create))
     instance = None
     try:
         try:
@@ -80,13 +83,22 @@ async def probe_model(kind, config, fallback, thinking=None, mode="dense"):
                 )
             )
         else:
-            settings = EmbeddingConfig.model_validate(
-                {
-                    mode: {**fallback, "credentials": [config]},
-                    "max_retries": 0,
-                }
-            )
-            valid = await asyncio.wait_for(_embed_probe(settings), timeout=25)
+            if provider == "wilkes":
+                # Its vector size is settled when the draft is applied, not before.
+                create = partial(
+                    WilkesDenseEmbedder,
+                    config.get("model") or fallback.get("model"),
+                    config.get("api_base"),
+                    config.get("api_key"),
+                )
+            else:
+                create = EmbeddingConfig.model_validate(
+                    {
+                        mode: {**fallback, "credentials": [config]},
+                        "max_retries": 0,
+                    }
+                ).get_embedder
+            valid = await asyncio.wait_for(_embed_probe(create), timeout=25)
         if not valid:
             return {"ok": False, "code": "invalidResponse"}
         return {"ok": True, "ms": round((time.monotonic() - started) * 1000)}
