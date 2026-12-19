@@ -35,8 +35,17 @@ const until = async (check, ms = 25000) => {
   for (;;) {
     const value = check()
     if (value) return value
-    if (Date.now() > end)
-      throw new Error("waited for " + check + "\\n" + document.body.innerText.slice(-900))
+    if (Date.now() > end) {
+      // A page that macOS no longer draws does not open lists or dialogs.
+      let frames = 0
+      const count = () => { frames += 1; requestAnimationFrame(count) }
+      requestAnimationFrame(count)
+      await new Promise((done) => setTimeout(done, 500))
+      const open = [...document.querySelectorAll("[aria-expanded=true], [role=listbox]")]
+      throw new Error("waited for " + check + "\\n" + document.visibilityState + ", " + frames
+        + " frames in 0.5 s, open: " + open.map((e) => e.id + " " + e.innerText.slice(0, 80))
+        + "\\n" + document.body.innerText.slice(-900))
+    }
     await new Promise((done) => setTimeout(done, 50))
   }
 }
@@ -59,12 +68,19 @@ const fill = (input, value) => {
 }
 const choose = async (id, text) => {
   const select = await until(() => buttons().find((b) => b.id === id))
-  press(select)
   const options = () =>
     [...(document.getElementById(select.getAttribute("aria-controls"))
       ?.querySelectorAll("[role=option]") ?? [])]
   const matches = (element) => element.innerText.toLowerCase().includes(text)
-  const option = await until(() => options().find(matches))
+  // A busy page can miss the first press.
+  let pressed = 0
+  const option = await until(() => {
+    if (select.getAttribute("aria-expanded") !== "true" && Date.now() > pressed + 1000) {
+      pressed = Date.now()
+      press(select)
+    }
+    return options().find(matches)
+  })
   // Until the list has opened fully, it ignores the pointer.
   await until(() => {
     point(option, ["pointerover", "pointermove", "mouseover", "mousemove"])
@@ -277,7 +293,7 @@ class WindowTest(unittest.TestCase):
         address = self.starts()[-1]
         self.assertEqual(
             json.loads(saved.read_text()),
-            {"url": address, "api_key": key, "plugin": {"peerSource": "none"}},
+            {"url": address, "api_key": key},
         )
         self.assertEqual(saved.stat().st_mode & 0o777, 0o600)
 

@@ -3,35 +3,38 @@
 
   scripts/test_server.py                    every test
   scripts/test_server.py tests/server/...   some folders or files
-  scripts/test_server.py --record v0.5.9    after merging an upstream release: record which
-                                            tests fail on that release itself
 
 Each test file gets a process of its own, because tests that share one affect each other.
-Tests in tests/known-failures.txt failed on the plain upstream release too, and do not
-count. Needs uv, and the compiled parts from packaging/macos/build.sh.
+They are forked from one that has loaded the large libraries, which take longer than most tests.
+Tests that fail run once more, here and on the upstream release we are based on. What fails
+there too does not count. Needs uv, and the compiled parts from packaging/macos/build.sh.
 """
 
 import argparse
+import contextlib
 import hashlib
+import importlib
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import time
 import zipfile
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 BUILD = REPO / "build"
-KNOWN = REPO / "tests/known-failures.txt"
 TIMES = BUILD / "test-times.json"
 # Tests of a server that already runs somewhere, or of other products.
 NOT_HERE = ("tests/api_test/", "tests/oc2ov_test/")
 EXTRAS = ("test", "gemini", "mysql", "postgres", "reporting", "expiry")
 FILE_TIMEOUT = 600
+# Loaded once. Nothing of OpenViking, which reads the home folder while loading.
+LIBRARIES = """pytest pytest_asyncio numpy pandas openai litellm lark_oapi google.genai fastapi
+uvicorn volcenginesdkarkruntime sqlalchemy bs4 pdfplumber PIL tiktoken""".split()
 
 
 def pytest_runtest_logreport(report):
@@ -44,6 +47,12 @@ def pytest_runtest_logreport(report):
         return
     with open(os.environ["OPENVIKING_TEST_RESULTS"], "a") as f:
         f.write(json.dumps([report.nodeid, why]) + "\n")
+
+
+def pytest_collection_modifyitems(items):
+    """Keeps the tests asked for. Unlike arguments, these may be missing in a release."""
+    if only := json.loads(os.environ.get("OPENVIKING_TEST_ONLY", "[]")):
+        items[:] = [item for item in items if item.nodeid in only]
 
 
 def pytest_collectreport(report):
@@ -86,6 +95,10 @@ def add_compiled_parts(tree: Path) -> None:
                 wheel.extract(info, tree)
 
 
+# A tree of files, and a test file or a test in it.
+Test = tuple[Path, str]
+
+
 def test_files(tree: Path, paths: list[str]) -> list[str]:
     found = set()
     for path in paths:
@@ -97,92 +110,123 @@ def test_files(tree: Path, paths: list[str]) -> list[str]:
     return [file for file in found if not file.startswith(NOT_HERE)]
 
 
-def run_file(
-    python: Path, tree: Path, pycache: Path, file: str
-) -> tuple[str, float, dict[str, str], int]:
-    """The seconds it took, why each failed test failed, and how many passed."""
-    with tempfile.TemporaryDirectory(prefix="openviking-tests-") as name:
-        home = Path(name)
-        model = {"provider": "openai", "api_key": "test"}
-        (home / ".openviking").mkdir()
-        (home / ".openviking/ov.conf").write_text(
-            json.dumps(
-                {
-                    "storage": {"workspace": str(home / "data")},
-                    "embedding": {"dense": {**model, "model": "text-embedding-3-small"}},
-                    "vlm": {**model, "model": "test"},
-                }
-            )
+def start_file(tree: Path, pycache: Path, file: str, tests: list[str], home: Path) -> int:
+    """Runs a test file, or some of its tests, in a process of its own."""
+    model = {"provider": "openai", "api_key": "test"}
+    (home / ".openviking").mkdir()
+    (home / ".openviking/ov.conf").write_text(
+        json.dumps(
+            {
+                "storage": {"workspace": str(home / "data")},
+                "embedding": {"dense": {**model, "model": "text-embedding-3-small"}},
+                "vlm": {**model, "model": "test"},
+            }
         )
-        results = home / "results"
-        env = {key: os.environ[key] for key in ("PATH", "LANG", "TMPDIR") if key in os.environ}
-        env |= {
+    )
+    if child := os.fork():
+        return child
+    code = 70
+    try:
+        os.setsid()
+        signal.alarm(FILE_TIMEOUT)
+        with open(home / "output", "wb") as output:
+            os.dup2(output.fileno(), 1)
+            os.dup2(output.fileno(), 2)
+        os.chdir(tree)
+        scripts = str(Path(__file__).resolve().parent)
+        os.environ |= {
             "HOME": str(home),
-            "PYTHONPATH": os.pathsep.join([str(tree), str(Path(__file__).parent)]),
+            "PYTHONPATH": os.pathsep.join([str(tree), scripts]),
             # Without saved bytecode, every process would compile everything again.
             "PYTHONPYCACHEPREFIX": str(pycache),
-            "OPENVIKING_TEST_RESULTS": str(results),
+            "OPENVIKING_TEST_RESULTS": str(home / "results"),
+            "OPENVIKING_TEST_ONLY": json.dumps(tests),
         }
-        command = [python, "-m", "pytest", "-q", "-o", "addopts=", "-p", "no:cacheprovider"]
-        command += ["-p", "test_server", "--basetemp", home / "tmp", file]
-        started = time.monotonic()
-        try:
-            done = subprocess.run(
-                command, cwd=tree, env=env, capture_output=True, timeout=FILE_TIMEOUT
-            )
-            output = (done.stdout + done.stderr).decode(errors="replace")
-            code = done.returncode
-        except subprocess.TimeoutExpired:
-            output, code = f"Not finished after {FILE_TIMEOUT} seconds", -1
-        lines = results.read_text().splitlines() if results.exists() else []
-        reported = [json.loads(line) for line in lines]
-        failed = {test: why for test, why in reported if why is not None}
-        passed = len({test for test, _ in reported} - failed.keys())
-        # 0 and 1: it ran to the end, 2: it could not be loaded, 5: nothing to run.
-        if code not in (0, 1, 2, 5) or (code == 2 and not failed):
-            failed[file] = output[-3000:]
-        return file, time.monotonic() - started, failed, passed
+        sys.pycache_prefix = str(pycache)
+        sys.path[:] = [str(tree), scripts, *(path for path in sys.path if path != scripts)]
+        arguments = ["-q", "-o", "addopts=", "-p", "no:cacheprovider", "-p", "test_server"]
+        arguments += ["--basetemp", str(home / "tmp"), file]
+        sys.argv = ["pytest", *arguments]
+        import pytest
+
+        code = int(pytest.main(arguments))
+        sys.stdout.flush()
+        sys.stderr.flush()
+    except BaseException:
+        import traceback
+
+        traceback.print_exc()
+        sys.stderr.flush()
+    finally:
+        os._exit(code)
 
 
-def run(python: Path, tree: Path, files: list[str], jobs: int) -> tuple[dict[str, str], int]:
+def result(file: str, home: Path, status: int) -> tuple[dict[str, str], int]:
+    """Why each failed test failed, and how many passed."""
+    results = home / "results"
+    lines = results.read_text().splitlines() if results.exists() else []
+    reported = [json.loads(line) for line in lines]
+    failed = {test: why for test, why in reported if why is not None}
+    passed = len({test for test, _ in reported} - failed.keys())
+    code = os.waitstatus_to_exitcode(status)
+    # 0 and 1: it ran to the end, 2: it could not be loaded, 5: nothing to run.
+    if code not in (0, 1, 2, 5) or (code == 2 and not failed):
+        output = (home / "output").read_text(errors="replace")[-3000:]
+        late = code == -signal.SIGALRM
+        failed[file] = f"Not finished after {FILE_TIMEOUT} seconds\n{output}" if late else output
+    return failed, passed
+
+
+def run(work: dict[Test, list[str]], jobs: int) -> tuple[dict[Test, str], int]:
+    """Runs these tests of these files, or all tests where none are named."""
     times = json.loads(TIMES.read_text()) if TIMES.exists() else {}
     # The longest first, so that none is left over at the end.
-    files = sorted(files, key=lambda file: -times.get(file, 5))
-    failed, passed = {}, 0
-    show = sys.stdout.isatty()
-    pycache = BUILD / "test-pycache"
-    with ThreadPoolExecutor(jobs) as pool:
-        running = [pool.submit(run_file, python, tree, pycache, file) for file in files]
-        for number, done in enumerate(as_completed(running), 1):
-            file, seconds, broken, count = done.result()
-            times[file] = round(seconds, 1)
-            TIMES.write_text(json.dumps(times, indent=0, sort_keys=True))
-            failed |= broken
+    waiting = sorted(work, key=lambda one: times.get(one[1], 5))
+    running, failed, passed, finished = {}, {}, 0, 0
+    try:
+        while waiting or running:
+            while waiting and len(running) < jobs:
+                tree, file = waiting.pop()
+                home = Path(tempfile.mkdtemp(prefix="openviking-tests-"))
+                child = start_file(tree, BUILD / "test-pycache", file, work[tree, file], home)
+                running[child] = tree, file, home, time.monotonic()
+            child, status = os.wait()
+            tree, file, home, started = running.pop(child)
+            broken, count = result(file, home, status)
+            shutil.rmtree(home, ignore_errors=True)
+            if not work[tree, file]:
+                times[file] = round(time.monotonic() - started, 1)
+            failed |= {(tree, test): why for test, why in broken.items()}
             passed += count
-            if show:
-                print(f"\r{number} of {len(files)} files", end="", flush=True)
-    if show:
+            finished += 1
+            if sys.stdout.isatty():
+                print(f"\r{finished} of {len(work)} files", end="", flush=True)
+    finally:
+        for child, (_, _, home, _) in running.items():
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(child, signal.SIGKILL)
+            shutil.rmtree(home, ignore_errors=True)
+        TIMES.write_text(json.dumps(times, indent=0, sort_keys=True))
+    if sys.stdout.isatty():
         print()
     return failed, passed
 
 
-def record(python: Path, release: str, jobs: int) -> None:
-    with tempfile.TemporaryDirectory(prefix="openviking-release-") as name:
-        tree = Path(name) / "tree"
-        tree.mkdir()
-        archive = subprocess.Popen(["git", "archive", release], cwd=REPO, stdout=subprocess.PIPE)
-        subprocess.run(["tar", "x", "-C", tree], stdin=archive.stdout, check=True)
-        if archive.wait():
-            sys.exit(f"There is no release {release}")
-        add_compiled_parts(tree)
-        failed, passed = run(python, tree, test_files(tree, ["tests"]), jobs)
-        shutil.rmtree(BUILD / "test-pycache" / tree.resolve().relative_to("/"), ignore_errors=True)
-    KNOWN.write_text(
-        f"# Tests that fail on the plain upstream release {release}, as recorded by\n"
-        "# scripts/test_server.py --record. They are not ours, so they do not count.\n"
-        + "".join(f"{test}\n" for test in sorted(failed))
-    )
-    print(f"{release}: {passed} passed, {len(failed)} failed and recorded")
+def upstream_release() -> Path:
+    """The files of the upstream release that our branch is based on."""
+    find = ["git", "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*"]
+    release = subprocess.run(find, cwd=REPO, check=True, capture_output=True, text=True)
+    tree = BUILD / "test-release" / release.stdout.strip()
+    if not tree.exists():
+        shutil.rmtree(tree.parent, ignore_errors=True)
+        new = tree.with_suffix(".new")
+        new.mkdir(parents=True)
+        pack = ["git", "archive", tree.name]
+        archive = subprocess.run(pack, cwd=REPO, check=True, stdout=subprocess.PIPE)
+        subprocess.run(["tar", "x", "-C", new], input=archive.stdout, check=True)
+        new.rename(tree)
+    add_compiled_parts(tree)
+    return tree
 
 
 def main() -> None:
@@ -190,30 +234,51 @@ def main() -> None:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("paths", nargs="*", default=["tests"])
-    parser.add_argument("--record", metavar="RELEASE")
     parser.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 4) - 2))
     options = parser.parse_args()
     started = time.monotonic()
     python = environment()
-    if options.record:
-        return record(python, options.record, options.jobs)
+    if os.environ.get("OPENVIKING_TEST_PROCESS") != "1":
+        # Again with the packages the tests use, and without the user's own settings.
+        env = {
+            key: os.environ[key] for key in ("PATH", "LANG", "TMPDIR", "HOME") if key in os.environ
+        }
+        env |= {
+            "OPENVIKING_TEST_PROCESS": "1",
+            "PYTHONPYCACHEPREFIX": str(BUILD / "test-pycache"),
+            # macOS ends a forked process that uses some of its frameworks otherwise.
+            "OBJC_DISABLE_INITIALIZE_FORK_SAFETY": "YES",
+        }
+        os.execve(python, [str(python), __file__, *sys.argv[1:]], env)
+    os.environ["HOME"] = os.environ.get("TMPDIR", "/tmp")  # Libraries must not see the user's.
+    for library in LIBRARIES:
+        importlib.import_module(library)
+    del os.environ["OPENVIKING_TEST_PROCESS"]
 
     add_compiled_parts(REPO)
-    failed, passed = run(python, REPO, test_files(REPO, options.paths), options.jobs)
-    lines = KNOWN.read_text().splitlines() if KNOWN.exists() else []
-    known = {line for line in lines if line and not line.startswith("#")}
-    ours = {test: why for test, why in failed.items() if test not in known}
-    if ours:
-        # Once more with nothing else running, to tell a busy computer from a mistake.
-        again, _ = run(python, REPO, sorted({test.partition("::")[0] for test in ours}), 1)
-        for test in sorted(ours.keys() - again.keys()):
-            print(f"Passed the second time, so it depends on timing: {test}")
-        ours = {test: again[test] for test in ours if test in again}
-    for test, why in sorted(ours.items()):
+    failed, passed = run({(REPO, f): [] for f in test_files(REPO, options.paths)}, options.jobs)
+    ours = {}
+    if failed:
+        release = upstream_release()
+        repeat: dict[Test, list[str]] = {}
+        for _, test in failed:
+            file = test.partition("::")[0]
+            for tree in (REPO, release):
+                if (tree / file).exists():
+                    repeat.setdefault((tree, file), []).append(test)
+        # All of a file that could not run to its end.
+        repeat = {one: [] if one[1] in tests else tests for one, tests in repeat.items()}
+        again, _ = run(repeat, options.jobs)
+        for _, test in sorted(failed):
+            if (REPO, test) not in again:
+                print(f"Passes on its own, so other tests or a busy computer upset it: {test}")
+            elif (release, test) not in again:
+                ours[test] = again[REPO, test]
+    for test, why in ours.items():
         print(f"\n=== {test}\n{why}")
     print(
         f"\n{passed} passed, {len(ours)} failed because of our changes, "
-        f"{len(failed.keys() & known)} fail upstream too ({time.monotonic() - started:.0f} s)"
+        f"{len(failed) - len(ours)} others ({time.monotonic() - started:.0f} s)"
     )
     sys.exit(bool(ours))
 

@@ -19,10 +19,12 @@ This repository is a maintained fork of OpenViking, shipped as a macOS app. It i
 In this order, so that mistakes show before the slow steps. Fix and repeat a step before going on to the next.
 
 1. The tests next to what changed: `scripts/test_server.py tests/<folder or file>`. For Studio, `npm test` and `npm run lint` in `web-studio/`.
-2. All tests of the part you changed, such as `scripts/test_server.py tests/server`. Everything (`scripts/test_server.py`) takes over 10 minutes: run it only before a release or after merging upstream.
+2. All tests of the part you changed, such as `scripts/test_server.py tests/server`. Everything (`scripts/test_server.py`): before a release or after merging upstream.
 3. The app: `packaging/macos/build.sh`, then `packaging/macos/test_app.py` (server) and `packaging/macos/test_window.py` (window; it needs a Mac without OpenViking data).
 4. Commit.
 
-After a change in `crates/`, `src/` or `third_party/`, build first: the tests use the compiled parts from the last build. After merging an upstream release, run `scripts/test_server.py --record <release>` first.
+After a change in `crates/`, `src/` or `third_party/`, build first: the tests use the compiled parts from the last build.
 
-`tests/known-failures.txt` lists what fails on the plain upstream release, so that it does not count. It has not been recorded for v0.5.9 yet; until then a failure may be upstream's.
+Failed tests run again on the upstream release we are based on, and only count if they pass there.
+
+Keep the tests fast: at most 2 minutes for a part, and no fixed waits in tests or in stopping the server.
