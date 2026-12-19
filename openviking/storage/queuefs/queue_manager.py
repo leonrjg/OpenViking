@@ -142,6 +142,8 @@ class QueueManager:
     DATA_CLEANUP = "UserDeletion"
     # Deferred work re-enqueues itself; throttle the next scheduling round.
     _REQUEUE_POLL_INTERVAL = 1.0
+    # How long work that has started may go on when the workers stop.
+    _DRAIN_SECONDS = 5.0
 
     def __init__(
         self,
@@ -457,7 +459,7 @@ class QueueManager:
             try:
                 await asyncio.wait_for(
                     asyncio.gather(*active_tasks, return_exceptions=True),
-                    timeout=5.0,
+                    timeout=self._DRAIN_SECONDS,
                 )
             except asyncio.TimeoutError as _log_error:
                 logger.info(

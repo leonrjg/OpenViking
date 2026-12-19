@@ -4,6 +4,7 @@
 """Global test fixtures"""
 
 import asyncio
+import copy
 import socket
 from functools import partial
 from pathlib import Path
@@ -38,6 +39,31 @@ def event_loop():
     loop = asyncio.new_event_loop()
     yield loop
     loop.close()
+
+
+def _analyse_routes_once() -> None:
+    """Most server tests build the app. FastAPI then studies every endpoint again, which
+    took longer than the tests themselves, so keep what it found out."""
+    from fastapi import routing
+
+    analyse, known = routing.get_dependant, {}
+
+    def get_dependant(**arguments):
+        key = tuple((name, repr(value)) for name, value in arguments.items() if name != "call")
+        key = (arguments["call"], key)
+        if key not in known:
+            known[key] = analyse(**arguments)
+        # A route adds its own dependencies to these lists.
+        fresh = copy.copy(known[key])
+        for name, value in vars(fresh).items():
+            if isinstance(value, list):
+                setattr(fresh, name, list(value))
+        return fresh
+
+    routing.get_dependant = get_dependant
+
+
+_analyse_routes_once()
 
 
 @pytest.fixture(scope="function")

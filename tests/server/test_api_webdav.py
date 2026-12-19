@@ -115,6 +115,7 @@ async def test_webdav_put_create_get_and_replace_text_file(
     assert get_resp.text == "# Notes\n\nhello"
     assert get_resp.headers["content-length"] == str(len(get_resp.content))
 
+    await service.resources.wait_processed()
     refresh = Summarizer.refresh_file_parent
     scheduled_refresh = False
 

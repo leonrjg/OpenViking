@@ -37,6 +37,15 @@ from openviking_cli.exceptions import (
 )
 from openviking_cli.session.user_id import UserIdentifier
 
+
+@pytest.fixture(autouse=True)
+def short_drain(monkeypatch):
+    """Do not give the runs that these tests block 5 seconds to finish."""
+    from openviking.storage.queuefs import QueueManager
+
+    monkeypatch.setattr(QueueManager, "_DRAIN_SECONDS", 0.2)
+
+
 SOURCE = "viking://resources/source"
 TARGET = "viking://resources/wiki_output"
 SKILL = "viking://system/compile/example-skills/llm-wiki"

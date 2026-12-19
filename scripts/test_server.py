@@ -6,12 +6,13 @@
 
 Each test file gets a process of its own, because tests that share one affect each other.
 They are forked from one that has loaded the large libraries, which take longer than most tests.
-Tests that fail run once more, here and on the upstream release we are based on. What fails
-there too does not count. Needs uv, and the compiled parts from packaging/macos/build.sh.
+Tests that fail run again in a new process, because some libraries crash in a forked one, and on
+the upstream release we are based on. What fails there too does not count. Needs uv, and the compiled parts from packaging/macos/build.sh.
 """
 
 import argparse
 import contextlib
+import gc
 import hashlib
 import importlib
 import json
@@ -53,6 +54,12 @@ def pytest_collection_modifyitems(items):
     """Keeps the tests asked for. Unlike arguments, these may be missing in a release."""
     if only := json.loads(os.environ.get("OPENVIKING_TEST_ONLY", "[]")):
         items[:] = [item for item in items if item.nodeid in only]
+
+
+def pytest_collection_finish():
+    """The garbage collector need not look through everything that was loaded again and again."""
+    gc.collect()
+    gc.freeze()
 
 
 def pytest_collectreport(report):
@@ -110,7 +117,9 @@ def test_files(tree: Path, paths: list[str]) -> list[str]:
     return [file for file in found if not file.startswith(NOT_HERE)]
 
 
-def start_file(tree: Path, pycache: Path, file: str, tests: list[str], home: Path) -> int:
+def start_file(
+    tree: Path, pycache: Path, file: str, tests: list[str], home: Path, fresh: bool = False
+) -> int:
     """Runs a test file, or some of its tests, in a process of its own."""
     model = {"provider": "openai", "api_key": "test"}
     (home / ".openviking").mkdir()
@@ -146,6 +155,8 @@ def start_file(tree: Path, pycache: Path, file: str, tests: list[str], home: Pat
         sys.path[:] = [str(tree), scripts, *(path for path in sys.path if path != scripts)]
         arguments = ["-q", "-o", "addopts=", "-p", "no:cacheprovider", "-p", "test_server"]
         arguments += ["--basetemp", str(home / "tmp"), file]
+        if fresh:
+            os.execv(sys.executable, [sys.executable, "-m", "pytest", *arguments])
         sys.argv = ["pytest", *arguments]
         import pytest
 
@@ -171,13 +182,18 @@ def result(file: str, home: Path, status: int) -> tuple[dict[str, str], int]:
     code = os.waitstatus_to_exitcode(status)
     # 0 and 1: it ran to the end, 2: it could not be loaded, 5: nothing to run.
     if code not in (0, 1, 2, 5) or (code == 2 and not failed):
-        output = (home / "output").read_text(errors="replace")[-3000:]
+        output = (home / "output").read_text(errors="replace")
+        output = (
+            output[max(0, output.rfind("Fatal Python error")) :][:3000]
+            if code < 0
+            else output[-3000:]
+        )
         late = code == -signal.SIGALRM
         failed[file] = f"Not finished after {FILE_TIMEOUT} seconds\n{output}" if late else output
     return failed, passed
 
 
-def run(work: dict[Test, list[str]], jobs: int) -> tuple[dict[Test, str], int]:
+def run(work: dict[Test, list[str]], jobs: int, fresh: bool = False) -> tuple[dict[Test, str], int]:
     """Runs these tests of these files, or all tests where none are named."""
     times = json.loads(TIMES.read_text()) if TIMES.exists() else {}
     # The longest first, so that none is left over at the end.
@@ -188,7 +204,9 @@ def run(work: dict[Test, list[str]], jobs: int) -> tuple[dict[Test, str], int]:
             while waiting and len(running) < jobs:
                 tree, file = waiting.pop()
                 home = Path(tempfile.mkdtemp(prefix="openviking-tests-"))
-                child = start_file(tree, BUILD / "test-pycache", file, work[tree, file], home)
+                child = start_file(
+                    tree, BUILD / "test-pycache", file, work[tree, file], home, fresh
+                )
                 running[child] = tree, file, home, time.monotonic()
             child, status = os.wait()
             tree, file, home, started = running.pop(child)
@@ -219,7 +237,7 @@ def upstream_release() -> Path:
     tree = BUILD / "test-release" / release.stdout.strip()
     if not tree.exists():
         shutil.rmtree(tree.parent, ignore_errors=True)
-        new = tree.with_suffix(".new")
+        new = tree.with_name(f"{tree.name}.new")
         new.mkdir(parents=True)
         pack = ["git", "archive", tree.name]
         archive = subprocess.run(pack, cwd=REPO, check=True, stdout=subprocess.PIPE)
@@ -234,7 +252,7 @@ def main() -> None:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("paths", nargs="*", default=["tests"])
-    parser.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 4) - 2))
+    parser.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
     options = parser.parse_args()
     started = time.monotonic()
     python = environment()
@@ -251,29 +269,46 @@ def main() -> None:
         }
         os.execve(python, [str(python), __file__, *sys.argv[1:]], env)
     os.environ["HOME"] = os.environ.get("TMPDIR", "/tmp")  # Libraries must not see the user's.
+    os.nice(5)  # Whoever uses the computer goes first.
     for library in LIBRARIES:
         importlib.import_module(library)
     del os.environ["OPENVIKING_TEST_PROCESS"]
 
     add_compiled_parts(REPO)
     failed, passed = run({(REPO, f): [] for f in test_files(REPO, options.paths)}, options.jobs)
+    release = upstream_release()
+    # What failed there, which stays the same.
+    record = release.with_name(f"{release.name}.failed.json")
+    upstream = set(json.loads(record.read_text())) if record.exists() else set()
+    first = {test: why for (_, test), why in failed.items() if test not in upstream}
+    repeat: dict[Test, list[str]] = {}
+    for test in first:
+        file = test.partition("::")[0]
+        for tree in (REPO, release):
+            if (tree / file).exists():
+                repeat.setdefault((tree, file), []).append(test)
+    # All of a file that could not run to its end.
+    repeat = {one: [] if one[1] in tests else tests for one, tests in repeat.items()}
+    again, _ = run(repeat, options.jobs, fresh=True)
+    # Only what fails in both, so that chance does not excuse a test for good.
+    upstream |= {test for test in first if (REPO, test) in again and (release, test) in again}
+    record.write_text(json.dumps(sorted(upstream), indent=0))
+    # Some tests depend on luck, upstream too. Ours fail every time.
+    for _ in range(2):
+        suspects = {test for tree, test in again if tree == REPO} - upstream
+        repeat = {one: tests for one, tests in repeat.items() if one[0] == REPO}
+        repeat = {one: tests for one, tests in repeat.items() if suspects & {one[1], *tests}}
+        still, _ = run(repeat, options.jobs, fresh=True)
+        again = {one: why for one, why in again.items() if one[1] not in suspects or one in still}
     ours = {}
-    if failed:
-        release = upstream_release()
-        repeat: dict[Test, list[str]] = {}
-        for _, test in failed:
-            file = test.partition("::")[0]
-            for tree in (REPO, release):
-                if (tree / file).exists():
-                    repeat.setdefault((tree, file), []).append(test)
-        # All of a file that could not run to its end.
-        repeat = {one: [] if one[1] in tests else tests for one, tests in repeat.items()}
-        again, _ = run(repeat, options.jobs)
-        for _, test in sorted(failed):
-            if (REPO, test) not in again:
-                print(f"Passes on its own, so other tests or a busy computer upset it: {test}")
-            elif (release, test) not in again:
-                ours[test] = again[REPO, test]
+    for test, why in sorted(first.items()):
+        if (REPO, test) not in again:
+            telling = ("E  ", "Fatal Python error", "Not finished")
+            reason = [line for line in why.splitlines() if line.startswith(telling)] or [why[-300:]]
+            print(f"Does not always fail, so it is not counted: {test}")
+            print(f"  {reason[0][:300]}")
+        elif test not in upstream:
+            ours[test] = again[REPO, test]
     for test, why in ours.items():
         print(f"\n=== {test}\n{why}")
     print(

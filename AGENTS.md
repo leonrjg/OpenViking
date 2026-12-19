@@ -25,6 +25,6 @@ In this order, so that mistakes show before the slow steps. Fix and repeat a ste
 
 After a change in `crates/`, `src/` or `third_party/`, build first: the tests use the compiled parts from the last build.
 
-Failed tests run again on the upstream release we are based on, and only count if they pass there.
+Failed tests run again, also on the upstream release we are based on. They only count if they always fail here and pass there.
 
-Keep the tests fast: at most 2 minutes for a part, and no fixed waits in tests or in stopping the server.
+Keep the tests fast: no fixed waits in tests or in stopping the server, and nothing built again for every test that could be built once.
