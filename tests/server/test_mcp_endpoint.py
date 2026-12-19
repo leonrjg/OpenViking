@@ -1621,6 +1621,19 @@ async def test_store_batch_messages(service, submitted, archived):
     assert all(message.get("peer_id") is None for message in messages)
 
 
+async def test_store_files_messages_under_the_given_project(service):
+    result = await remember(
+        messages=[StoreMessage(role="user", content="Deploys run on Fridays")], peer_id="project-a"
+    )
+    session_id, task_id = re.search(r"session (mcp-store-\w+), task_id=([^)]+)\)", result).groups()
+    assert await service.sessions.get_commit_task(task_id, DEFAULT_CTX) is not None
+    session = await service.sessions.open(session_id, DEFAULT_CTX)
+    archive = await service.viking_fs.read_file(
+        f"{session.uri}/history/archive_001/messages.jsonl", ctx=DEFAULT_CTX
+    )
+    assert [json.loads(line)["peer_id"] for line in archive.splitlines()] == ["project-a"]
+
+
 async def test_store_reports_skipped_commit(service):
     result = await remember(messages=[StoreMessage(role="user", content="")])
     assert result == "Nothing was committed for memory extraction (reason: no_messages)."

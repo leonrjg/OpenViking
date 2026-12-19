@@ -52,6 +52,7 @@ function makeProxy({
   localToolProvider,
   readConfig,
   defaultHistorySession,
+  defaultRememberPeer,
 } = {}) {
   const out = [];
   const stdout = new Writable({
@@ -82,6 +83,7 @@ function makeProxy({
     loggerFactory: () => ({ log() {}, logError() {} }),
     localToolProvider,
     defaultHistorySession,
+    defaultRememberPeer,
   });
   return {
     proxy,
@@ -502,12 +504,12 @@ test("a genuine connection failure still maps to -32001", async () => {
   assert.match(res.error.message, /reachable/);
 });
 
-async function forwardedHistoryCalls(calls, defaultHistorySession) {
+async function forwardedHistoryCalls(calls, defaultHistorySession, defaultRememberPeer) {
   return withServer((_req, res, entry) => {
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify(jsonRpc(entry.body.id, { content: [] })));
   }, async ({ url, requests }) => {
-    const { proxy } = makeProxy({ url, defaultHistorySession });
+    const { proxy } = makeProxy({ url, defaultHistorySession, defaultRememberPeer });
     for (const [index, params] of calls.entries()) {
       await proxy.handleMessage({ jsonrpc: "2.0", id: 100 + index, method: "tools/call", params });
     }
@@ -550,4 +552,18 @@ test("session stays empty when the harness cannot tell the current session", asy
   assert.deepEqual(await forwardedHistoryCalls([call], () => ""), [call]);
   assert.deepEqual(await forwardedHistoryCalls([call], () => { throw new Error("no binding"); }), [call]);
   assert.deepEqual(await forwardedHistoryCalls([call], undefined), [call]);
+});
+
+test("remember saves under the current project unless the call names a peer", async () => {
+  const messages = [{ role: "user", content: "Deploys run on Fridays" }];
+  const named = { name: "remember", arguments: { messages, peer_id: "reviewer" } };
+  const other = { name: "search", arguments: { query: "deploys" } };
+  const call = { name: "remember", arguments: { messages } };
+  assert.deepEqual(await forwardedHistoryCalls([call, named, other], undefined, () => "project-a"), [
+    { name: "remember", arguments: { messages, peer_id: "project-a" } },
+    named,
+    other,
+  ]);
+  assert.deepEqual(await forwardedHistoryCalls([call], undefined, () => ""), [call]);
+  assert.deepEqual(await forwardedHistoryCalls([call], undefined, () => { throw new Error("x"); }), [call]);
 });

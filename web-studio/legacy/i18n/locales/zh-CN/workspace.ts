@@ -3,7 +3,7 @@ const workspace = {
     claude: {
       title: '连接 Claude',
       description:
-        'Claude Code 会在每条消息前查找你的记忆，并在你工作时保存新的记忆，适用于所有项目。保存记忆需要在服务器配置中设置对话模型。',
+        'Claude Code 会在每条消息前查找你所有项目的记忆，并将新的记忆保存在当前项目下。保存记忆需要在服务器配置中设置对话模型。',
       thisMac: '这台 Mac',
       connect: '连接',
       connecting: '正在连接…',

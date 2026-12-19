@@ -73,7 +73,7 @@ const workspace = {
     claude: {
       title: 'Connect Claude',
       description:
-        'Claude Code will look up your memories before each message and save new ones as you work, in every project. Saving needs a chat model in the server configuration.',
+        'Before each message, Claude Code will look up memories from all your projects. New ones are saved under the project you are working in. Saving needs a chat model in the server configuration.',
       thisMac: 'This Mac',
       connect: 'Connect',
       connecting: 'Connecting…',

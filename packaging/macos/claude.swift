@@ -90,7 +90,7 @@ final class ClaudeSetup: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     /// Installs our plugin and writes the connection file that it and Codex's read.
-    /// `peerSource: none` is one memory for all projects; a choice made by hand stays.
+    /// The plugin saves under the project it runs in, and looks in all of them.
     static func script(_ server: URL, _ key: String) -> String {
         #"""
         export OV_URL=\#(quoted(server.absoluteString)) OV_KEY=\#(quoted(key))
@@ -115,7 +115,8 @@ final class ClaudeSetup: NSObject, WKScriptMessageHandlerWithReply {
         }
         for (const old of ["account", "account_id", "user", "user_id", "actor_peer_id"]) delete config[old]
         Object.assign(config, { url: process.env.OV_URL, api_key: process.env.OV_KEY })
-        config.plugin = { peerSource: "none", ...config.plugin }
+        // Our first version chose one memory for all projects.
+        if (JSON.stringify(config.plugin) === '{"peerSource":"none"}') delete config.plugin
         fs.writeFileSync(file, JSON.stringify(config, null, 2) + "\n", { mode: 0o600 })
         fs.chmodSync(file, 0o600)
         const failed = (why) => { console.log("Claude is set up, but " + why); process.exit(1) }

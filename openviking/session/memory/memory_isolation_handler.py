@@ -321,6 +321,11 @@ class MemoryIsolationHandler:
             if not self._can_write_peer(peer_id):
                 return _TargetResolution(skip_code=MemoryOperationSkipCode.PEER_NOT_ALLOWED)
             return _TargetResolution([peer_id])
+        # A conversation that belongs to one peer, such as the project an agent works in,
+        # saves there, whether or not the model says so.
+        owners = self._target_ids_in_messages()
+        if len(owners) == 1:
+            return _TargetResolution(owners)
         if self.allow_self:
             return _TargetResolution([_SELF_PEER_ID])
         peer_targets = list(

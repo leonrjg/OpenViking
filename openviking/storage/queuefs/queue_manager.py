@@ -84,6 +84,41 @@ def get_queue_manager() -> "QueueManager":
     return _instance
 
 
+class _StopEvent(threading.Event):
+    """Tells a worker to stop, and ends its pause between two polls at once."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._wake: Optional[tuple[asyncio.AbstractEventLoop, asyncio.Event]] = None
+
+    def set(self) -> None:
+        super().set()
+        if self._wake is not None:
+            loop, woken = self._wake
+            try:
+                loop.call_soon_threadsafe(woken.set)
+            except RuntimeError:
+                pass  # The worker has already closed its loop.
+
+    async def pause(self, seconds: float) -> None:
+        woken = asyncio.Event()
+        # Before looking at the flag, so that a stop in between is not missed.
+        self._wake = (asyncio.get_running_loop(), woken)
+        if self.is_set():
+            return
+        try:
+            await asyncio.wait_for(woken.wait(), seconds)
+        except asyncio.TimeoutError:
+            pass
+
+
+async def _pause(stop_event: threading.Event, seconds: float) -> None:
+    if isinstance(stop_event, _StopEvent):
+        await stop_event.pause(seconds)
+    else:
+        await asyncio.sleep(seconds)
+
+
 class QueueManager:
     """
     QueueManager: Encapsulates AGFS QueueFS plugin operations.
@@ -269,7 +304,7 @@ class QueueManager:
                 return
 
         max_concurrent = self._max_concurrent_for_queue(queue.name)
-        stop_event = threading.Event()
+        stop_event = _StopEvent()
         self._queue_stop_events[queue.name] = stop_event
         if queue.name == self.EMBEDDING:
             self._embedding_worker_stopped.clear()
@@ -415,7 +450,7 @@ class QueueManager:
                     len(active_tasks),
                 )
 
-            await asyncio.sleep(poll_interval)
+            await _pause(stop_event, poll_interval)
 
         # Drain remaining in-flight tasks on shutdown (with timeout)
         if active_tasks:

@@ -4,7 +4,7 @@ import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve as resolvePath } from "node:path";
 
-import { loadAgentHookConfig, resolveNativeSessionId } from "../lib/agent-hook-runtime.mjs";
+import { loadAgentHookConfig, projectPeer, resolveNativeSessionId } from "../lib/agent-hook-runtime.mjs";
 import { createLogger } from "../lib/debug-log.mjs";
 import { ovSessionId } from "../lib/flow/tool.mjs";
 import { toMcpProxyConfig } from "../lib/mcp-proxy-config.mjs";
@@ -49,5 +49,6 @@ if (isDirectRun()) {
     readConfig: (env) => readProxyConfig(env, host?.id || "agent-hook", host?.config),
     loggerFactory: createLogger,
     defaultHistorySession: historySessionFor(host),
+    defaultRememberPeer: () => projectPeer(process.env, host?.id || "agent-hook", host?.config),
   }).start();
 }

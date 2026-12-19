@@ -1305,3 +1305,32 @@ class TestCalculateMemoryUris:
         assert operation.resolution_skip.reason_code == MemoryOperationSkipCode.INVALID_PEER_ID
         assert "peer_id" not in operation.memory_fields
         mock_generate_uri.assert_not_called()
+
+
+class TestDefaultTarget:
+    """Where a memory goes when the model names no peer."""
+
+    @staticmethod
+    def targets(*peers, **handler_options):
+        messages = [create_message("user", peer_id=peer) for peer in peers]
+        messages.append(create_message("assistant"))
+        handler = MemoryIsolationHandler(
+            create_ctx(),
+            create_mock_extract_context(messages),
+            allowed_peer_ids={peer for peer in peers if peer},
+            **handler_options,
+        )
+        return handler._resolve_operation_target(None).target_ids
+
+    def test_a_conversation_in_one_project_saves_there(self):
+        assert self.targets("project-a", "project-a") == ["project-a"]
+
+    def test_a_conversation_outside_projects_saves_for_the_user(self):
+        assert self.targets(None) == ["__self"]
+
+    def test_a_mixed_conversation_saves_for_the_user(self):
+        assert self.targets("project-a", "project-b") == ["__self"]
+        assert self.targets("project-a", None) == ["__self"]
+
+    def test_peer_memory_turned_off_saves_for_the_user(self):
+        assert self.targets("project-a", peer_memory_enabled=False) == ["__self"]

@@ -1803,12 +1803,23 @@ class StoreMessage(BaseModel):
 
 @_mcp_error_results()
 @mcp.tool(annotations=_DESTRUCTIVE_TOOL_ANNOTATIONS)
-async def remember(messages: list[StoreMessage]) -> str:
+async def remember(
+    messages: list[StoreMessage],
+    peer_id: Annotated[
+        Optional[str],
+        Field(
+            description="Project or other peer these messages belong to. Leave it out: "
+            "OpenViking's agent plugins fill in the current project."
+        ),
+    ] = None,
+) -> str:
     """Submit information for OpenViking long-term memory extraction. Use when the user says 'remember this', shares preferences, important facts, or decisions worth persisting. Extraction runs in the background and decides which memories to create or update."""
     import uuid
 
+    from openviking.core.peer_id import normalize_peer_id
     from openviking.message.part import TextPart
 
+    peer_id = normalize_peer_id(peer_id or None)
     service = get_service()
     ctx = _get_ctx()
     session_id = f"mcp-store-{uuid.uuid4().hex[:12]}"
@@ -1818,9 +1829,9 @@ async def remember(messages: list[StoreMessage]) -> str:
         if msg.content:
             add_async = getattr(session, "add_message_async", None)
             if callable(add_async):
-                await add_async(msg.role, [TextPart(text=msg.content)])
+                await add_async(msg.role, [TextPart(text=msg.content)], peer_id=peer_id)
             else:
-                session.add_message(msg.role, [TextPart(text=msg.content)])
+                session.add_message(msg.role, [TextPart(text=msg.content)], peer_id=peer_id)
             added += 1
     result = await service.sessions.commit_async(session_id, ctx)
     task_id = result.get("task_id")

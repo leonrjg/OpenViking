@@ -75,6 +75,17 @@ export function loadAgentHookConfig(
   };
 }
 
+/**
+ * The peer of the project an MCP server was started for, derived as the hooks do.
+ * Only Claude Code names the project; the working directory may be the plugin's.
+ */
+export function projectPeer(env = process.env, client = env.OPENVIKING_HOOK_SOURCE, options = {}) {
+  const cwd = env.CLAUDE_PROJECT_DIR;
+  if (!cwd) return "";
+  const cfg = loadAgentHookConfig(client || "agent-hook", cwd, { ...options, env });
+  return resolveEffectivePeerId({ cfg, cwd, env }).peerId;
+}
+
 export function createAgentLogger(clientId, hookName, cfg) {
   return createLogger(`${clientId}:${hookName}`, cfg);
 }

@@ -12,6 +12,7 @@ import { buildOvHeaders } from "./ov-http.mjs";
 
 const DEFAULT_PROTOCOL_VERSION = "2025-06-18";
 const SESSION_HISTORY_TOOL = "session_history";
+const REMEMBER_TOOL = "remember";
 const DELETE_TIMEOUT_MS = 2000;
 const MAX_CONCURRENT_REQUESTS = 16;
 
@@ -148,6 +149,9 @@ export function createOpenVikingMcpProxy({
   // (params) => the OV session id of the host session making this tools/call,
   // or "" when the harness cannot tell; fills `session_history`'s `session`.
   defaultHistorySession = null,
+  // () => the peer of the project this proxy serves, or "" when the harness
+  // cannot tell; fills `remember`'s `peer_id`, as the hooks do for captures.
+  defaultRememberPeer = null,
 } = {}) {
   if (typeof fetchImpl !== "function") {
     throw new Error("global fetch is required; use Node.js 18 or newer");
@@ -246,6 +250,29 @@ export function createOpenVikingMcpProxy({
     return {
       ...message,
       params: { ...message.params, arguments: { ...(args || {}), session } },
+    };
+  }
+
+  function withDefaultRememberPeer(message) {
+    if (
+      typeof defaultRememberPeer !== "function"
+      || message.method !== "tools/call"
+      || message.params?.name !== REMEMBER_TOOL
+      || message.params.arguments?.peer_id
+    ) {
+      return message;
+    }
+    let peer = "";
+    try {
+      peer = String(defaultRememberPeer() || "").trim();
+    } catch (err) {
+      logError("default_remember_peer", err);
+    }
+    log("default_remember_peer", { filled: Boolean(peer) });
+    if (!peer) return message;
+    return {
+      ...message,
+      params: { ...message.params, arguments: { ...message.params.arguments, peer_id: peer } },
     };
   }
 
@@ -459,7 +486,7 @@ export function createOpenVikingMcpProxy({
       return;
     }
 
-    message = withDefaultHistorySession(message);
+    message = withDefaultRememberPeer(withDefaultHistorySession(message));
     const expectsResponse = isRequest(message);
     if (message.method === "initialize") {
       initializeRequest = cloneMessage(message);

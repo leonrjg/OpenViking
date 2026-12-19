@@ -12,12 +12,13 @@
  */
 
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 
-import { loadAgentHookConfig } from "../agent-hook-plugin/lib/agent-hook-runtime.mjs";
+import { loadAgentHookConfig, projectPeer } from "../agent-hook-plugin/lib/agent-hook-runtime.mjs";
 import { ROOT } from "./sync.mjs";
 import { loadHookHosts, scrubOpenVikingEnv, writeCredentialFiles } from "./testing/support.mjs";
 import { readProxyConfig as agentHookProxy } from "../agent-hook-plugin/servers/mcp-proxy.mjs";
@@ -217,4 +218,22 @@ test("every proxy that ships beside hooks has a row, and so does every hook clie
 
   const names = new Set(HARNESSES.map((harness) => harness.name));
   for (const client of Object.keys(HOSTS)) assert.ok(names.has(client), `${client} needs a row`);
+});
+
+test("remember uses the project the hooks derive, and none without one", () => {
+  const home = mkdtempSync(join(tmpdir(), "ov-project-peer-"));
+  try {
+    const repo = join(home, "repo");
+    mkdirSync(join(repo, ".git"), { recursive: true });
+    writeFileSync(join(repo, ".git", "HEAD"), "ref: refs/heads/main\n");
+    writeFileSync(join(repo, ".git", "config"), '[remote "origin"]\n\turl = git@github.com:someone/thing.git\n');
+    const plain = join(home, "plain");
+    mkdirSync(plain);
+    const env = { HOME: home, OPENVIKING_STATE_DIR: join(home, "state"), OPENVIKING_URL: "http://127.0.0.1:1" };
+    assert.equal(projectPeer({ ...env, CLAUDE_PROJECT_DIR: repo }, "claude-code"), "github.com-someone-thing");
+    assert.equal(projectPeer({ ...env, CLAUDE_PROJECT_DIR: plain }, "claude-code"), "");
+    assert.equal(projectPeer(env, "claude-code"), "");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 });
