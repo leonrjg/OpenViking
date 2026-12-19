@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+"""Uses the built app through its window, as a person would. Usage: test_window.py
+
+It sets up Wilkes in both of Studio's interfaces. The app keeps its data in one place, so
+this refuses to run where OpenViking has been used. Pictures of each step are left in
+build/macos/window-test/.
+"""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+from harness import APP, REPO, Wilkes, until  # noqa: E402
+
+HERE = Path(__file__).parent
+ID = "io.github.leonrjg.openviking"
+LIBRARY = Path.home() / "Library"
+DATA = LIBRARY / "Application Support" / ID
+LOG = LIBRARY / "Logs" / ID
+LEFTOVERS = [DATA, LOG, *(LIBRARY / part / ID for part in ("WebKit", "Caches", "HTTPStorages"))]
+PICTURES = REPO / "build/macos/window-test"
+
+# The page's controls react to a pointer, not only to click().
+HELPERS = """
+const until = async (check, ms = 25000) => {
+  const end = Date.now() + ms
+  for (;;) {
+    const value = check()
+    if (value) return value
+    if (Date.now() > end)
+      throw new Error("waited for " + check + "\\n" + document.body.innerText.slice(-900))
+    await new Promise((done) => setTimeout(done, 50))
+  }
+}
+const point = (element, types) => {
+  for (const type of types) {
+    const Kind = type.startsWith("pointer") ? PointerEvent : MouseEvent
+    element.dispatchEvent(new Kind(type, { bubbles: true, cancelable: true, composed: true,
+      button: 0, detail: 1, pointerType: "mouse", pointerId: 1, isPrimary: true }))
+  }
+}
+const press = (element) => {
+  element.focus?.()
+  point(element, ["pointerdown", "mousedown", "pointerup", "mouseup", "click"])
+}
+const dialog = () => document.querySelector("[role=dialog]")
+const buttons = (root = document) => [...root.querySelectorAll("button")].filter((b) => !b.disabled)
+const fill = (input, value) => {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value)
+  input.dispatchEvent(new Event("input", { bubbles: true }))
+}
+const choose = async (id, text) => {
+  const select = await until(() => buttons().find((b) => b.id === id))
+  press(select)
+  const options = () =>
+    [...(document.getElementById(select.getAttribute("aria-controls"))
+      ?.querySelectorAll("[role=option]") ?? [])]
+  const matches = (element) => element.innerText.toLowerCase().includes(text)
+  const option = await until(() => options().find(matches))
+  // Until the list has opened fully, it ignores the pointer.
+  await until(() => {
+    point(option, ["pointerover", "pointermove", "mouseover", "mousemove"])
+    return option.hasAttribute("data-highlighted")
+  })
+  press(option)
+  await until(() => select.getAttribute("aria-expanded") !== "true" && matches(select))
+}
+"""
+
+
+class WindowTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        used = [str(path) for path in LEFTOVERS if path.exists()]
+        if used:
+            raise SystemExit(f"OpenViking has been used here, so this test will not run: {used}")
+        cls.folder = Path(tempfile.mkdtemp(prefix="openviking-window-"))
+        cls.addClassCleanup(shutil.rmtree, cls.folder)
+        cls.app = cls.folder / "OpenViking.app"
+        subprocess.run(["cp", "-Rc", APP, cls.app], check=True)
+        main = (HERE / "main.swift").read_text()
+        launched = "func applicationDidFinishLaunching(_ notification: Notification) {"
+        assert main.count(launched) == 1
+        (cls.folder / "main.swift").write_text(main.replace(launched, launched + " startDriver()"))
+        target = ["-target", "arm64-apple-macos13.0"]
+        sources = [cls.folder / "main.swift", HERE / "test_window.swift"]
+        program = cls.app / "Contents/MacOS/OpenViking"
+        subprocess.run(["swiftc", "-O", *target, "-o", program, *sources], check=True)
+        subprocess.run(["codesign", "--force", "--sign", "-", cls.app], check=True)
+        shutil.rmtree(PICTURES, ignore_errors=True)
+        PICTURES.mkdir(parents=True)
+
+    def setUp(self):
+        self.wilkes = Wilkes()
+        self.addCleanup(self.wilkes.close)
+        self.addCleanup(lambda: [shutil.rmtree(path, ignore_errors=True) for path in LEFTOVERS])
+        self.launch()
+        self.addCleanup(self.quit)
+
+    def starts(self) -> list[str]:
+        log = LOG / "server.log"
+        text = log.read_text(errors="replace") if log.exists() else ""
+        return re.findall(r"^OPENVIKING_APP_URL=(http://127\.0\.0\.1:\d+)/", text, re.M)
+
+    def call(self, path, key=None, body=None):
+        request = urllib.request.Request(
+            self.starts()[-1] + path,
+            data=None if body is None else json.dumps(body).encode(),
+            headers={"Content-Type": "application/json", **({"X-API-Key": key} if key else {})},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                return json.load(response)
+        except OSError:
+            return None
+
+    def launch(self) -> None:
+        env = ["--env", f"OPENVIKING_TEST_FOLDER={self.folder}"]
+        subprocess.run(["open", "-g", "-n", *env, self.app], check=True)
+        self.assertTrue(until(lambda: self.starts() and self.call("/ready"), 90), "did not start")
+
+    def quit(self) -> None:
+        (self.folder / "command.js").write_text("QUIT")
+        running = ["pgrep", "-f", f"{self.folder}/OpenViking.app/Contents"]
+        stopped = until(lambda: subprocess.run(running, capture_output=True).returncode, 25)
+        if not stopped:
+            subprocess.run(["pkill", "-9", "-f", running[-1]])
+        self.assertTrue(stopped, "the app did not quit")
+
+    def run_js(self, step: str, script: str):
+        answer, picture = self.folder / "answer.json", self.folder / "page.png"
+        answer.unlink(missing_ok=True)
+        new = self.folder / "command.new"
+        new.write_text(
+            HELPERS + "try {" + script + "\n} catch (e) { return { failed: String(e.message) } }"
+        )
+        os.replace(new, self.folder / "command.js")
+        self.assertTrue(until(answer.exists, 70), f"{step}: no answer from the window")
+        if picture.exists():
+            shutil.move(picture, PICTURES / f"{self.id().rpartition('.')[2]}-{step}.png")
+        reply = json.loads(answer.read_text())
+        value = reply.get("value")
+        self.assertNotIn("error", reply, f"{step}: {reply}")
+        if isinstance(value, dict) and "failed" in value:
+            self.fail(f"{step}: {value['failed']}")
+        return value
+
+    def set_up_wilkes(self, studio: str) -> None:
+        home = until(lambda: "/home" in self.run_js("home", "return location.pathname") or None)
+        self.assertTrue(home, "the app does not open in the workbench")
+        self.run_js("open", f"location.assign('{studio}admin/configuration/server'); return 1")
+        until(lambda: self.run_js("arrive", "return document.readyState") == "complete")
+        shown = self.run_js(
+            "models",
+            """
+            const section = await until(() => [...document.querySelectorAll("section")]
+              .find((s) => /^embedding/i.test((s.ariaLabel || s.innerText).trim())))
+            const text = section.innerText
+            press(await until(() => buttons(section)
+              .find((b) => /add/i.test(b.ariaLabel || b.title || b.innerText))))
+            await until(dialog)
+            return text""",
+        )
+        self.assertIn("No model settings", shown)
+        self.assertNotIn("undefined", shown)
+        self.wilkes.close()
+        self.run_js(
+            "closed",
+            f"""
+            await choose("model-provider", "wilkes")
+            fill(document.getElementById("model-api_base"), "{self.wilkes.address}")
+            await until(() => dialog().innerText.includes("does not answer"))""",
+        )
+        self.wilkes.open()
+        self.run_js(
+            "chosen",
+            """
+            press(await until(() => buttons(dialog()).find((b) => b.innerText === "Try again")))
+            await choose("model-model", "small")
+            press(buttons(dialog()).find((b) => b.innerText.trim() === "Test connection"))
+            await until(() => dialog().innerText.includes("Connected:"))""",
+        )
+        self.run_js(
+            "applied",
+            """
+            press(dialog().querySelector("button[type=submit]"))
+            await until(() => !dialog())
+            await until(() => document.body.innerText.includes("Dimensions: 256"))""",
+        )
+        self.run_js(
+            "saved",
+            """
+            press(await until(() => buttons().find((b) => /save and restart/i.test(b.innerText))))
+            return 1""",
+        )
+        self.assertTrue(until(lambda: len(self.starts()) > 1 and self.call("/ready"), 90))
+        server = json.loads((DATA / "ov.conf").read_text())
+        self.assertEqual(server["embedding"]["dense"]["dimension"], 256)
+
+        root = server["server"]["root_api_key"]
+        users = self.call("/api/v1/admin/accounts/default/users", root)["result"]
+        key = next(user["api_key"] for user in users if user["user_id"] == "default")
+        note = {
+            "uri": "viking://resources/bread.md",
+            "content": "# Sourdough\n\nFeed the starter twice, then bake the bread.\n",
+            "mode": "create",
+        }
+        self.assertTrue(until(lambda: self.call("/api/v1/content/write", key, note)))
+        query = {"query": "bake bread with a starter", "limit": 3}
+        find = lambda: "bread.md" in str(self.call("/api/v1/search/find", key, query))  # noqa: E731
+        self.assertTrue(until(find), "the file is not found")
+
+    def test_set_up_wilkes(self):
+        self.set_up_wilkes("/studio/")
+
+    def test_set_up_wilkes_in_the_new_interface(self):
+        self.set_up_wilkes("/studio/next/")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
