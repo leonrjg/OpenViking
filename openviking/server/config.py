@@ -485,7 +485,13 @@ class AccountStoreConfig(BaseModel):
 
 
 class ServerConfig(BaseModel):
-    host: str = "127.0.0.1"
+    host: str = Field(
+        default="0.0.0.0",
+        description=(
+            "Address to listen on. By default agents on other computers can connect, with a "
+            "key; a server that does not ask for keys listens on this computer only."
+        ),
+    )
     port: int = 1933
     workers: int = Field(default=1, ge=1)
     gc_freeze_on_startup: StrictBool = True
@@ -561,6 +567,12 @@ class ServerConfig(BaseModel):
     @classmethod
     def unique_roles(cls, value: list[str]) -> list[str]:
         return list(dict.fromkeys(value))
+
+    @model_validator(mode="after")
+    def _keep_keyless_servers_local(self) -> "ServerConfig":
+        if "host" not in self.model_fields_set and self.get_effective_auth_mode() != "api_key":
+            self.host = "127.0.0.1"
+        return self
 
     def get_effective_auth_mode(self) -> str:
         """Get effective auth mode, auto-detecting if not explicitly set.

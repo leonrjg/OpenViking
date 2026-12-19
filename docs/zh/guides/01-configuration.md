@@ -2417,7 +2417,7 @@ ov add-resource ./docs --exclude "*.tmp"
 
 | 字段 | 类型 | 说明 | 默认值 |
 |------|------|------|--------|
-| `host` | str | 绑定地址 | `127.0.0.1` |
+| `host` | str | 绑定地址。默认情况下，其他电脑上的 Agent 可以连接需要 API Key 的服务；使用其他 `auth_mode` 的服务只监听本机 | `api_key` 模式为 `0.0.0.0`，否则为 `127.0.0.1` |
 | `port` | int | 绑定端口 | `1933` |
 | `auth_mode` | str / null | 内置模式：`"dev"`、`"api_key"`、`"trusted"`、`"oidc"`、`"ldap"`。省略或设为 null 时，有非空 `root_api_key` 则推导为 `api_key`，否则为 `dev`。 | `null` |
 | `root_api_key` | str | `api_key` 模式必填的 Root API Key；`trusted` 模式在所有部署中均必填，包括 localhost，不负责解析普通用户身份 | `null` |

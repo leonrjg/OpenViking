@@ -2490,7 +2490,7 @@ When running OpenViking as an HTTP service, add a `server` section to `ov.conf`:
 
 | Field | Type | Description | Default |
 |-------|------|-------------|---------|
-| `host` | str | Bind address | `127.0.0.1` |
+| `host` | str | Bind address. With the default, agents on other computers can connect to a server that asks for API keys. A server in another `auth_mode` listens on this computer only | `0.0.0.0` with `api_key`, otherwise `127.0.0.1` |
 | `port` | int | Bind port | `1933` |
 | `auth_mode` | str / null | Built-in modes: `"dev"`, `"api_key"`, `"trusted"`, `"oidc"`, `"ldap"`. When omitted/null, infer `api_key` from a non-empty `root_api_key`; otherwise infer `dev`. | `null` |
 | `root_api_key` | str | Root API key for multi-tenant auth in `api_key` mode. In `trusted` mode it is required on every deployment, including localhost; it does not become the source of user identity | `null` |
