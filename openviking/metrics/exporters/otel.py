@@ -7,9 +7,6 @@ from __future__ import annotations
 
 import asyncio
 
-from opentelemetry.exporter.otlp.proto.grpc.metric_exporter import (
-    OTLPMetricExporter as GrpcExporter,
-)
 from opentelemetry.exporter.otlp.proto.http.metric_exporter import (
     OTLPMetricExporter as HttpExporter,
 )
@@ -56,6 +53,11 @@ class OTelMetricExporter(MetricExporter):
         if protocol == "http":
             self._sdk = HttpExporter(**options)
         else:
+            # Imported on use: OpenViking.app leaves out gRPC, which is large.
+            from opentelemetry.exporter.otlp.proto.grpc.metric_exporter import (
+                OTLPMetricExporter as GrpcExporter,
+            )
+
             self._sdk = GrpcExporter(**options, insecure=insecure)
 
     async def export(self) -> str:

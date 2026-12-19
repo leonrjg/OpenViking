@@ -5,7 +5,6 @@
 from .backends.codex_vlm import CodexVLM
 from .backends.glm_vlm import GLMVLM
 from .backends.kimi_vlm import KimiVLM
-from .backends.litellm_vlm import LiteLLMVLMProvider
 from .backends.openai_vlm import OpenAIVLM
 from .backends.volcengine_vlm import VolcEngineVLM
 from .base import (
@@ -16,6 +15,11 @@ from .base import (
     VLMFactory,
 )
 from .registry import get_all_provider_names, is_valid_provider
+
+try:
+    from .backends.litellm_vlm import LiteLLMVLMProvider
+except ImportError:
+    LiteLLMVLMProvider = None  # litellm not installed
 
 __all__ = [
     "VLMBase",
