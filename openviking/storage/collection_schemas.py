@@ -314,6 +314,7 @@ async def init_context_collection(storage) -> bool:
     Returns:
         True if collection was created, False if already exists
     """
+    from openviking.service.index_rebuild import can_follow_model_change, record_rebuild
     from openviking_cli.utils.config import get_openviking_config
 
     config = get_openviking_config()
@@ -350,6 +351,16 @@ async def init_context_collection(storage) -> bool:
         raise EmbeddingConfigurationError(
             "Existing collection metadata is unavailable; cannot validate embedding compatibility"
         )
+
+    _, made_with = _decode_collection_description(existing_meta.get("Description"))
+    if not _embedding_metadata_compatible(made_with, embedding_meta) and can_follow_model_change(
+        config, made_with, embedding_meta
+    ):
+        logger.info("Embedding model changed; making the search index again")
+        record_rebuild(config, made_with)
+        if not await storage.drop_collection():
+            raise EmbeddingRebuildRequiredError("The index of the earlier model is still there")
+        return await storage.create_collection(collection_name, schema)
 
     actual_dimension = next(
         (

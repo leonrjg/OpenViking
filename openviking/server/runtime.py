@@ -62,6 +62,7 @@ class ServerRuntime:
         self.owns_service = owns_service
         self._stack = AsyncExitStack()
         self._mcp_stack = AsyncExitStack()
+        self._indexing: asyncio.Task | None = None
 
     def _mount_ttl_routes(self) -> None:
         if "api" in self.config.roles and self.service.ttl_adapter is not None:
@@ -177,9 +178,18 @@ class ServerRuntime:
             queue_worker="queue_worker" in config.roles,
             scheduler="scheduler" in config.roles,
         )
+        if manager is not None and "queue_worker" in config.roles:
+            from openviking.service.index_rebuild import index_missing_files
+
+            self._indexing = asyncio.create_task(
+                index_missing_files(service, manager, service._config)
+            )
 
     async def close(self) -> None:
         """Drain execution, close plugins and host stores, then release core resources."""
+        if self._indexing is not None:
+            self._indexing.cancel()
+            await asyncio.gather(self._indexing, return_exceptions=True)
         # Do not close dependencies while their execution is still running.
         try:
             await self.service.stop_background()
